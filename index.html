@@ -1,0 +1,3172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DATA STORE | ADMIN</title>
+    <link rel="icon" type="image/png" href="https://i.postimg.cc/ZYstmNhs/cutlery.png">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        .loader { border-top-color: #10b981; animation: spinner 1.5s linear infinite; }
+        @keyframes spinner { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        .blinking-dot { animation: blink 2s infinite; }
+        @keyframes blink { 0% { opacity: 0.2; } 50% { opacity: 1; } 100% { opacity: 0.2; } }
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+    </style>
+</head>
+<body class="bg-slate-800 min-h-screen text-slate-100 font-sans selection:bg-emerald-500 selection:text-white">
+
+<script>
+    const SUPABASE_URL = "https://zrsxhikjijqrehnsynus.supabase.co"; 
+    const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inpyc3hoaWtqaWpxcmVobnN5bnVzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI1NjIxMzQsImV4cCI6MjA4ODEzODEzNH0.Hj6wgoIdX0wUINOZr2iiALjtaohHn5rmtqOJ3a_e6FY";
+    const supaClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    
+    let allProducts = [];
+    let currentShiftOrders = [];
+    let allReportOrders = []; 
+    let allEmployees = []; 
+    let adminCart = []; 
+    let storeIsOpen = true; 
+    let currentPosSearchQuery = '';
+    let currentPosFilter = 'all';
+    
+    // Anti-Spam Click Lock
+    let isProcessingRequest = false;
+    
+    // Graph Instances
+    let salesChartInstance = null;
+    let customersChartInstance = null;
+
+    // Modals State
+    let editModalData = { orderId: null, cart: [], oldCart: [] };
+    let addModalData = { orderId: null, currentCart: [], oldCart: [] };
+    let partialClaimData = { orderId: null, originalCart: [], claimCart: [] };
+
+    // Hardcoded Names for POS Walk-in 
+    const posWalkinNames = [
+        "Medel, Vanessa", "Apostol, Daisy", "Dijeno, Khyla Grace", "Sayson, Maria Chielo",
+        "Torillas, Erl Florevelle", "Colegado, Janine Desiree", "Galang, Ma. Theresa",
+        "Serna, Elmar", "Naingue, Fred", "Gemota, Jomael", "Lauron, Timothy Nielzen",
+        "Suico, Steve Bryan Jr.", "Costillas, Gwendelin", "Mendez, John Louie",
+        "Catubig, Charesse Ann", "Ranes, Angelito", "Fernandez, Missy", "Sagun, Diane",
+        "Layese, Arselin Vangel", "Bazarte, Reignheart", "Tordillo, Lettice",
+        "Escaros, Francis", "Armstrong, Rap Harold", "Tero, Clifford",
+        "Iyana, Ma. Jezeil", "Josol, Arlie", "Sarte, Jerald", "Bantecil, Trisha Mitch",
+        "Petralba, Trixza Mae Tero", "Fariola, John Christian", "Codiñera, Catherine",
+        "Decierdo, Nikki Lukes", "Agbon, Lira", "Capile, Remon", "Aronales, Mark Lee C.",
+        "Arriba, Judie B.", "Bariquit, Julia Nebhel Bastismo", "Camoro, James",
+        "Villafuerte, Stephanie", "Mejos, Francis Niño Nacilla", "Ciruela, Gregorio Jr.",
+        "Baloyos, Nova Mae", "Montejo, Jessa", "Torreta, Odith", "Torres, Ronel",
+        "Cubar, Don Patrick", "Sinangote, Hannah Marie", "Acogido, Sedney Marie",
+        "Jimenez, Peter Louie", "Dublin, Lord Raven", "Membrano, Jhonmar Maxino",
+        "Mancao, Vincent Matthew", "Matus, Ezequel Tapang", "Niones, Mary Anne Betinol",
+        "Lausa, Jheny", "Suico, Rey Ryan Cupal", "Flores, Marvin", "Aro, Joshua",
+        "Reblora, Justine", "Abapo, Diane C.", "Pacilan, Omar Veliganio",
+        "Nabonita, Harvey B.", "Cabije, Juddy Abanilla", "Apiladas, Joren Kate",
+        "Del Corro, Wyndell Joshua", "Rebagos, Jonisa", "Puebla, Shenna Marie Z.",
+        "Bermoy, Janroe Vincent O.", "Sagnoy, Melvin P.", "Balansag, Jogie",
+        "Tampos, Joanne Christie", "Tura, Niño Jose", "Allosada, Bob Denzel Devila",
+        "Rosasena, Judy Clark Villaronte", "Carisma, Donalyn", "Manatad, Stanley Blair",
+        "Sevilleno, Mark John", "Cudera, John Christopher", "Evin, Joven Carl",
+        "Cuizon, Jhon Vincent", "Navaja, Guia Vercel Louvain", "Caño, Jennifer",
+        "Ebrado, Rocsan", "Suyat, Corine", "Mateo, Churchill", "Sosas, Jennifer",
+        "Candido, Mirasol", "Carreon, Alexa Mae", "Palomares, Sanvie",
+        "Jasmin, Gypsy Rose", "Daan, Lawrence Kent"
+    ].sort();
+
+    const itemsPerPage = 15; 
+    let state = { daily: { page: 1, search: "" }, preorder: { page: 1, search: "" }, reserved: { page: 1, search: "" }, unpaid: { page: 1, search: "" }, walkins: { page: 1, search: "" }, cancelled: { page: 1, search: "" }, customers: { page: 1, search: "" }, reports: { page: 1, search: "" } };
+
+    document.addEventListener("DOMContentLoaded", () => {
+        const savedPass = sessionStorage.getItem('canteen_admin_pass');
+        if (savedPass) doAdminLogin(null, true, savedPass); 
+    });
+
+    function showLoading(show) { document.getElementById('loading-overlay').classList.toggle('hidden', !show); }
+
+    function getShiftInfo() {
+        let now = new Date();
+        let hour = now.getHours();
+        let min = now.getMinutes();
+        let isShiftActive = false;
+        let shiftDate = new Date(now);
+
+        if (hour > 15 || (hour === 15 && min >= 30)) {
+            isShiftActive = true;
+        } else if (hour < 5) {
+            isShiftActive = true;
+            shiftDate.setDate(shiftDate.getDate() - 1); 
+        } else {
+            isShiftActive = false; 
+        }
+
+        let shiftDay = shiftDate.getDay();
+        if (shiftDay === 0) shiftDay = 7;
+        
+        if (!isShiftActive) {
+            shiftDay = now.getDay(); 
+            if (shiftDay === 0) shiftDay = 7;
+        }
+
+        return { shiftDay, isShiftActive };
+    }
+let realtimeSyncTimer = null;
+    function handleRealtimeUpdate() {
+        clearTimeout(realtimeSyncTimer);
+        // Waits 500ms to gather all incoming database signals, then downloads everything in perfect order
+        realtimeSyncTimer = setTimeout(async () => {
+            await fetchDashboardData(true);
+            await fetchAllReportsData(true);
+            await fetchMenuData(true);
+        }, 500);
+    }
+    async function doAdminLogin(e, isAuto = false, autoPass = null) {
+        if(e) e.preventDefault();
+        if (isProcessingRequest) return;
+        
+        const passToTry = isAuto ? autoPass : document.getElementById('adminPass').value;
+        if(!isAuto) showLoading(true);
+        isProcessingRequest = true;
+
+        try {
+            const { data: isValid, error } = await supaClient.rpc('verify_admin', { p_pass: passToTry });
+            if (error) throw error; // Catch actual database errors immediately
+            
+            if (isValid) {
+                sessionStorage.setItem('canteen_admin_pass', passToTry);
+                
+                // 1. Switch the screens
+                document.getElementById('login-screen').classList.add('hidden');
+                document.getElementById('admin-screen').classList.remove('hidden');
+                
+                // 2. Load the data
+                fetchDashboardData(); fetchMenuData(); fetchAllReportsData(); fetchEmployeesData();
+                fetchStoreStatus(); 
+                
+                // 3. Start Real-time Subscriptions
+                supaClient.channel('live-canteen-updates')
+                    .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, handleRealtimeUpdate)
+                    .on('postgres_changes', { event: '*', schema: 'public', table: 'menu' }, handleRealtimeUpdate)
+                    .subscribe();
+                    
+                supaClient.channel('live-settings').on('postgres_changes', { event: '*', schema: 'public', table: 'settings' }, payload => {
+                    fetchStoreStatus(true); 
+                }).subscribe();
+                
+                supaClient.channel('live-employees').on('postgres_changes', { event: '*', schema: 'public', table: 'employees' }, payload => {
+                    fetchEmployeesData(true); 
+                }).subscribe();
+
+            } else { 
+                if(!isAuto) alert("Incorrect Password!"); 
+                sessionStorage.removeItem('canteen_admin_pass');
+            }
+        } catch(err) {
+            console.error("Login Error Details:", err);
+            
+            // SMART ALERT: Only show the alert if the admin screen hasn't loaded yet!
+            if(!isAuto && document.getElementById('admin-screen').classList.contains('hidden')) {
+                alert("Error connecting to server. Please check your connection.");
+            }
+        } finally {
+            if(!isAuto) showLoading(false);
+            isProcessingRequest = false;
+        }
+    }
+
+    function adminLogout() { sessionStorage.removeItem('canteen_admin_pass'); location.reload(); }
+
+    function switchTab(tab) {
+        ['dash', 'daily', 'pos', 'preorder', 'reserved', 'unpaid', 'walkins', 'cancelled', 'customers', 'menu', 'reports'].forEach(t => {
+            document.getElementById(`${t}-section`).classList.toggle('hidden', tab !== t);
+            let tabBtn = document.getElementById(`tab-${t}`);
+            if(tab === t) tabBtn.className = "pb-3 border-b-2 border-emerald-500 text-emerald-500 font-bold transition flex items-center gap-2 whitespace-nowrap relative";
+            else tabBtn.className = "pb-3 border-b-2 border-transparent text-slate-400 font-bold hover:text-white transition flex items-center gap-2 whitespace-nowrap relative";
+        });
+        
+        routeRender(tab); 
+    }
+
+    async function fetchStoreStatus(silent = false) {
+        try {
+            const { data } = await supaClient.from('settings').select('is_open').eq('id', 1).single();
+            if (data) {
+                storeIsOpen = data.is_open;
+                updateStoreStatusUI();
+            }
+        } catch(e) { console.error(e); }
+    }
+
+    function updateStoreStatusUI() {
+        const btn = document.getElementById('store-status-btn');
+        if (storeIsOpen) {
+            btn.innerHTML = `<i class="fa-solid fa-store mr-2"></i> Store: OPEN`;
+            btn.className = "bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-400 border border-emerald-500/30 px-4 py-2 rounded-lg font-bold transition text-sm flex items-center shadow-lg shadow-emerald-500/10";
+        } else {
+            btn.innerHTML = `<i class="fa-solid fa-store-slash mr-2"></i> Store: CLOSED`;
+            btn.className = "bg-red-500/20 hover:bg-red-500/30 text-red-400 border border-red-500/30 px-4 py-2 rounded-lg font-bold transition text-sm flex items-center shadow-lg shadow-red-500/10";
+        }
+    }
+
+    async function toggleStoreStatus() {
+        if (isProcessingRequest) return;
+        isProcessingRequest = true;
+        showLoading(true);
+        const newState = !storeIsOpen;
+        const pass = sessionStorage.getItem('canteen_admin_pass') || '';
+        try {
+            await supaClient.rpc('admin_toggle_store', { p_admin_pass: pass, p_new_state: newState });
+        } catch(e) { 
+            alert("Unauthorized Action");
+            console.error(e); 
+        } finally { 
+            showLoading(false); 
+            isProcessingRequest = false;
+        }
+    }
+
+    async function fetchEmployeesData(silent = false) {
+        const pass = sessionStorage.getItem('canteen_admin_pass') || '';
+        try {
+            const { data } = await supaClient.rpc('admin_get_employees', { p_admin_pass: pass });
+            if (data) {
+                allEmployees = data;
+                populatePosDropdown(); 
+                if (!document.getElementById('customers-section').classList.contains('hidden')) {
+                    renderCustomersTable(); 
+                }
+            }
+        } catch (e) { console.error("Failed to load employee PINs", e); }
+    }
+
+    function populatePosDropdown() {
+        const list = document.getElementById('posDropdown');
+        let names = [...posWalkinNames];
+        list.innerHTML = names.map(n => `<li onmousedown="selectPosName('${n}')" class="px-4 py-2 hover:bg-slate-700 cursor-pointer text-sm border-b border-slate-700 last:border-none transition">${n}</li>`).join('');
+    }
+    
+    function filterPosDropdown() {
+        const input = document.getElementById('pos-customer-name').value.toLowerCase();
+        const items = document.getElementById('posDropdown').getElementsByTagName('li');
+        let hasVisible = false;
+        for (let i = 0; i < items.length; i++) {
+            if (items[i].innerText.toLowerCase().includes(input)) { items[i].style.display = ""; hasVisible = true; } 
+            else { items[i].style.display = "none"; }
+        }
+        document.getElementById('posDropdown').classList.toggle('hidden', !hasVisible);
+    }
+    
+    function showPosDropdown() { document.getElementById('posDropdown').classList.remove('hidden'); }
+    function hidePosDropdownDelayed() { setTimeout(() => { document.getElementById('posDropdown').classList.add('hidden'); }, 200); }
+    function selectPosName(name) { document.getElementById('pos-customer-name').value = name; document.getElementById('posDropdown').classList.add('hidden'); }
+
+    async function fetchDashboardData(silent = false) {
+        if(!silent) showLoading(true);
+        
+        let shiftStart = new Date(); 
+        if (shiftStart.getHours() < 15 || (shiftStart.getHours() === 15 && shiftStart.getMinutes() < 30)) {
+            shiftStart.setDate(shiftStart.getDate() - 1);
+        }
+        shiftStart.setHours(15, 30, 0, 0); 
+        
+        try {
+            const { data: orders } = await supaClient.from('orders').select('*').gte('created_at', shiftStart.toISOString()).order('created_at', { ascending: false });
+            
+            let totalSales = 0; let uniqueCustomers = new Set(); let reservedCount = 0; 
+            
+            if (orders) {
+                currentShiftOrders = orders;
+                
+                orders.forEach(o => { 
+                    if (o.status === 'Claimed') totalSales += Number(o.total); 
+                    if (o.status === 'Reserved') reservedCount++;
+                    
+                    let custId = o.employee_id;
+                    if (o.employee_id === 'WALK-IN') {
+                        let existingEmp = allEmployees.find(e => e.name === o.name);
+                        custId = existingEmp ? existingEmp.employee_id : o.name;
+                    }
+                    
+                    if (custId !== 'Walk-In Customer' && custId !== '') uniqueCustomers.add(custId);
+                });
+            }
+
+            document.getElementById('total-sales').innerText = "₱" + totalSales.toFixed(2);
+            document.getElementById('total-customers').innerText = uniqueCustomers.size;
+            document.getElementById('total-reserved').innerText = reservedCount; 
+            
+            const badge = document.getElementById('daily-badge');
+            if(badge) {
+                let actionableOrders = reservedCount;
+                badge.innerText = actionableOrders;
+                badge.classList.toggle('hidden', actionableOrders === 0);
+            }
+            
+            renderTickets();
+        } catch (error) {} finally { if(!silent) showLoading(false); }
+    }
+
+    function handleSearch(e, tab) { state[tab].search = e.target.value.toLowerCase(); state[tab].page = 1; routeRender(tab); }
+    function changePage(direction, tab) { state[tab].page += direction; routeRender(tab); }
+
+    function routeRender(tab) {
+        if(tab === 'daily') renderTickets();
+        if(tab === 'reserved') renderReservedTable();
+        if(tab === 'unpaid') renderUnpaidTable();
+        if(tab === 'walkins') renderWalkinsTable();
+        if(tab === 'cancelled') renderCancelledTable();
+        if(tab === 'customers') renderCustomersTable();
+        if(tab === 'reports') renderReportTable();
+        if(tab === 'preorder') renderPreorderTable();
+    }
+
+    function getOrderTargetDay(ord) {
+        try {
+            let cartData = typeof ord.cart_data === 'string' ? JSON.parse(ord.cart_data) : ord.cart_data;
+            if(cartData && cartData.length > 0) {
+                let prod = allProducts.find(p => String(p.id) === String(cartData[0].id));
+                if(prod && prod.is_preorder) {
+                    return Number(prod.preorder_day);
+                }
+            }
+        } catch(e){}
+        return null;
+    }
+
+    function getPreorderStats(itemId, excludeOrderId = null) {
+        let totalOrdered = 0;
+        let totalClaimed = 0;
+        allReportOrders.forEach(ord => {
+            if (ord.status === 'Cancelled') return;
+            let cartData = [];
+            try { cartData = typeof ord.cart_data === 'string' ? JSON.parse(ord.cart_data) : ord.cart_data; } catch(e){}
+            if(cartData && cartData.length > 0) {
+                let cItem = cartData.find(c => String(c.id) === String(itemId));
+                if(cItem) {
+                    totalOrdered += cItem.qty;
+                    if(ord.order_id !== excludeOrderId && ['Claimed', 'Claimed - Not Yet Paid'].includes(ord.status)) {
+                        totalClaimed += cItem.qty;
+                    }
+                }
+            }
+        });
+        
+        let product = allProducts.find(p => String(p.id) === String(itemId));
+        if (product) {
+            let dbQty = Math.abs(product.qty || 0);
+            if (dbQty > totalOrdered) totalOrdered = dbQty;
+        }
+        
+        let remaining = totalOrdered - totalClaimed;
+        if (remaining < 0) remaining = 0;
+        
+        return { totalOrdered, totalClaimed, remaining };
+    }
+
+    function renderPreorderTable() {
+        const tbody = document.getElementById('preorder-table-body'); tbody.innerHTML = '';
+        
+        let preorders = allReportOrders.filter(ord => {
+            let targetDay = getOrderTargetDay(ord);
+            let isPreorderProduct = (targetDay !== null || ord.status === 'Pre-Order');
+            let isAlreadyClaimed = ['Claimed', 'Claimed - Not Yet Paid', 'Cancelled'].includes(ord.status);
+            return isPreorderProduct && !isAlreadyClaimed;
+        });
+        
+        const badge = document.getElementById('preorder-badge');
+        if(badge) {
+            badge.innerText = preorders.length;
+            badge.classList.toggle('hidden', preorders.length === 0);
+        }
+
+        if (state.preorder.search) preorders = preorders.filter(ord => 
+            (ord.name && ord.name.toLowerCase().includes(state.preorder.search)) || 
+            (ord.order_id && String(ord.order_id).toLowerCase().includes(state.preorder.search)) ||
+            (ord.details && ord.details.toLowerCase().includes(state.preorder.search))
+        );
+        
+        const startIndex = renderPaginationControls(preorders.length, 'preorder', 'preorder-pagination');
+        const paginated = preorders.slice(startIndex, startIndex + itemsPerPage);
+        
+        if(paginated.length === 0) { tbody.innerHTML = `<tr><td colspan="6" class="text-center py-10 text-slate-500 font-medium">No active pre-orders.</td></tr>`; return; }
+        
+        paginated.forEach(ord => {
+            let targetDayNum = getOrderTargetDay(ord);
+            const days = ["", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+            let dayName = targetDayNum ? days[targetDayNum] : "Pending";
+            
+            tbody.innerHTML += `
+            <tr class="border-b border-slate-700 hover:bg-slate-700/50">
+                <td class="px-3 py-3 text-xs">${ord.order_id}</td>
+                <td class="px-3 py-3 text-sm font-bold text-white">${ord.name}</td>
+                <td class="px-3 py-3 text-xs text-slate-300 truncate max-w-[200px]">${ord.details}</td>
+                <td class="px-3 py-3 text-sm font-bold text-purple-400">₱${Number(ord.total).toFixed(2)}</td>
+                <td class="px-3 py-3 text-sm font-bold text-purple-400">${dayName}</td>
+                <td class="px-3 py-3">
+                    <div class="flex items-center gap-2">
+                        <span class="bg-blue-500/20 text-blue-400 border border-blue-500/30 px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider"><i class="fa-solid fa-box-open mr-1"></i>Reserved</span>
+                        <button onclick="adminCancelOrder('${ord.order_id}')" class="bg-slate-800 hover:bg-red-500 hover:text-white hover:border-red-500 text-slate-300 border border-slate-600 px-3 py-1 rounded font-bold transition shadow-sm text-xs">Cancel</button>
+                    </div>
+                </td>
+            </tr>`;
+        });
+    }
+
+    function renderPaginationControls(totalItems, tab, containerId) {
+        const totalPages = Math.ceil(totalItems / itemsPerPage) || 1;
+        if (state[tab].page > totalPages) state[tab].page = totalPages;
+        const startIndex = (state[tab].page - 1) * itemsPerPage;
+        
+        const container = document.getElementById(containerId);
+        container.innerHTML = `
+            <div class="flex justify-between items-center mt-4 border-t border-slate-700 pt-4">
+                <span class="text-slate-400 text-sm">Showing ${startIndex + 1} to ${Math.min(startIndex + itemsPerPage, totalItems)} of ${totalItems}</span>
+                <div class="flex gap-2">
+                    <button onclick="changePage(-1, '${tab}')" ${state[tab].page === 1 ? 'disabled class="px-3 py-1.5 bg-slate-800 border border-slate-700 text-slate-600 rounded-lg cursor-not-allowed text-sm font-bold"' : 'class="px-3 py-1.5 bg-slate-700 hover:bg-slate-600 text-white rounded-lg transition text-sm font-bold"'}><i class="fa-solid fa-chevron-left"></i></button>
+                    <div class="px-3 py-1.5 bg-slate-800 border border-slate-700 text-slate-300 rounded-lg text-sm font-bold">${state[tab].page} / ${totalPages}</div>
+                    <button onclick="changePage(1, '${tab}')" ${state[tab].page === totalPages ? 'disabled class="px-3 py-1.5 bg-slate-800 border border-slate-700 text-slate-600 rounded-lg cursor-not-allowed text-sm font-bold"' : 'class="px-3 py-1.5 bg-slate-700 hover:bg-slate-600 text-white rounded-lg transition text-sm font-bold"'}><i class="fa-solid fa-chevron-right"></i></button>
+                </div>
+            </div>`;
+        return startIndex;
+    }
+
+    // --- REGULAR EDIT MODAL ---
+    function openEditModal(orderId) {
+        let ord = currentShiftOrders.find(o => o.order_id === orderId) || allReportOrders.find(o => o.order_id === orderId);
+        if (!ord || !ord.cart_data || ord.cart_data === 'null') return alert("Cannot edit this legacy order because it lacks detailed cart data.");
+
+        editModalData.orderId = orderId;
+        try {
+            editModalData.oldCart = JSON.parse(ord.cart_data);
+            editModalData.cart = JSON.parse(ord.cart_data); 
+        } catch(e) { return alert("Invalid cart data structure."); }
+
+        document.getElementById('edit-modal-id').innerText = orderId;
+        document.getElementById('edit-modal').classList.remove('hidden');
+        renderEditModal();
+    }
+
+    function closeEditModal() { document.getElementById('edit-modal').classList.add('hidden'); }
+
+    function updateEditQty(itemId, change) {
+        let cartItem = editModalData.cart.find(i => String(i.id) === String(itemId));
+        if (!cartItem) return;
+        
+        let itemDef = allProducts.find(p => String(p.id) === String(itemId));
+        let oldCartItem = editModalData.oldCart.find(i => String(i.id) === String(itemId));
+        let oldQty = oldCartItem ? oldCartItem.qty : 0;
+        
+        let availableStock = (itemDef ? itemDef.qty : 0) + oldQty;
+        let newQty = cartItem.qty + change;
+        
+        const { shiftDay } = getShiftInfo();
+
+        if (itemDef.is_preorder) {
+            let isAvailableDay = (Number(itemDef.preorder_day) === shiftDay);
+            if (isAvailableDay) {
+                let stats = getPreorderStats(itemId, editModalData.orderId);
+                let allowed = stats.remaining + oldQty; 
+                if (newQty > allowed) return alert("All pre-orders have been claimed/sold out!");
+            }
+        } else {
+            if (newQty > availableStock) return alert("Not enough stock available!");
+        }
+        
+        if (newQty <= 0) editModalData.cart = editModalData.cart.filter(i => String(i.id) !== String(itemId));
+        else cartItem.qty = newQty;
+        
+        renderEditModal();
+    }
+
+    function renderEditModal() {
+        const container = document.getElementById('edit-modal-items');
+        let total = 0; container.innerHTML = '';
+        
+        if (editModalData.cart.length === 0) {
+            container.innerHTML = '<p class="text-center text-slate-500 py-4">Order empty. If saved, total will be ₱0.00</p>';
+        } else {
+            editModalData.cart.forEach(cartItem => {
+                let product = allProducts.find(p => String(p.id) === String(cartItem.id));
+                let price = product ? product.price : 0;
+                let name = product ? product.name : cartItem.id;
+                
+                total += (price * cartItem.qty);
+                
+                container.innerHTML += `
+                    <div class="flex justify-between items-center bg-slate-800 p-3 rounded-lg border border-slate-700 mb-2">
+                        <div>
+                            <p class="text-white font-bold text-sm">${name}</p>
+                            <p class="text-emerald-400 text-xs">₱${Number(price).toFixed(2)}</p>
+                        </div>
+                        <div class="flex items-center gap-2 bg-slate-900 p-1 rounded-md border border-slate-700">
+                            <button onclick="updateEditQty('${cartItem.id}', -1)" class="w-6 h-6 bg-slate-700 hover:bg-slate-600 rounded text-white transition"><i class="fa-solid fa-minus text-[10px]"></i></button>
+                            <span class="w-6 text-center text-white text-sm font-bold">${cartItem.qty}</span>
+                            <button onclick="updateEditQty('${cartItem.id}', 1)" class="w-6 h-6 bg-slate-700 hover:bg-slate-600 rounded text-white transition"><i class="fa-solid fa-plus text-[10px]"></i></button>
+                        </div>
+                    </div>
+                `;
+            });
+        }
+        document.getElementById('edit-modal-total').innerText = total.toFixed(2);
+    }
+
+    async function saveEditedOrder() {
+        if (isProcessingRequest) return;
+        
+        const pass = sessionStorage.getItem('canteen_admin_pass') || '';
+        let total = 0; let detailsArr = [];
+        
+        editModalData.cart.forEach(cartItem => {
+            let product = allProducts.find(p => String(p.id) === String(cartItem.id));
+            let price = product ? product.price : 0;
+            let name = product ? product.name : cartItem.id;
+            
+            let stockBefore = product ? product.qty : 0;
+            let totalStock = (product && product.total_qty !== null && product.total_qty !== undefined) ? product.total_qty : stockBefore;
+            
+            total += (price * cartItem.qty);
+            detailsArr.push(`${cartItem.qty}x ${name} (Stock left: ${stockBefore} of ${totalStock})`);
+        });
+        
+        const newDetails = detailsArr.join(', ');
+        
+        isProcessingRequest = true;
+        showLoading(true);
+        try {
+            const { error } = await supaClient.rpc('admin_edit_order_advanced', {
+                p_admin_pass: pass, p_order_id: editModalData.orderId, p_new_details: newDetails,
+                p_new_total: total, p_old_cart: editModalData.oldCart, p_new_cart: editModalData.cart
+            });
+            if (error) throw error;
+            
+            alert("Order updated successfully!"); closeEditModal();
+            await fetchDashboardData(true); 
+            await fetchAllReportsData(true);
+            await fetchMenuData(true);
+        } catch(e) {
+            alert("Error updating order. Unauthorized."); console.error(e);
+        } finally { 
+            showLoading(false); 
+            isProcessingRequest = false;
+        }
+    }
+
+    // --- ADD ITEM MODAL WITH + AND - BUTTONS ---
+    function openAddModal(orderId) {
+        let ord = currentShiftOrders.find(o => o.order_id === orderId) || allReportOrders.find(o => o.order_id === orderId);
+        if (!ord || !ord.cart_data || ord.cart_data === 'null') return alert("Cannot modify this legacy order because it lacks cart data.");
+
+        addModalData.orderId = orderId;
+        try {
+            addModalData.oldCart = JSON.parse(ord.cart_data);
+            addModalData.currentCart = JSON.parse(ord.cart_data); 
+        } catch(e) { return alert("Invalid cart data structure."); }
+
+        document.getElementById('add-modal-id').innerText = orderId;
+        const searchInput = document.getElementById('add-modal-search');
+        if (searchInput) searchInput.value = ''; 
+        
+        document.getElementById('add-item-modal').classList.remove('hidden');
+        renderAddModalGrid();
+    }
+
+    function closeAddModal() { document.getElementById('add-item-modal').classList.add('hidden'); }
+
+    function updateAddModalQty(itemId, change) {
+        let cartItem = addModalData.currentCart.find(i => String(i.id) === String(itemId));
+        let itemDef = allProducts.find(p => String(p.id) === String(itemId));
+        let oldCartItem = addModalData.oldCart.find(i => String(i.id) === String(itemId));
+        
+        let oldQty = oldCartItem ? oldCartItem.qty : 0;
+        let availableStock = (itemDef ? itemDef.qty : 0) + oldQty;
+        
+        let currentQty = cartItem ? cartItem.qty : 0;
+        let newQty = currentQty + change;
+        
+        const { shiftDay } = getShiftInfo();
+
+        if (itemDef.is_preorder) {
+            let isAvailableDay = (Number(itemDef.preorder_day) === shiftDay);
+            if (isAvailableDay) {
+                let stats = getPreorderStats(itemId, addModalData.orderId);
+                let allowed = stats.remaining + oldQty; 
+                if (newQty > allowed) return alert("All pre-orders have been claimed/sold out!");
+            }
+        } else {
+            if (newQty > availableStock) return alert("Not enough stock available!");
+        }
+        
+        if (newQty <= 0) {
+            addModalData.currentCart = addModalData.currentCart.filter(i => String(i.id) !== String(itemId));
+        } else {
+            if (cartItem) {
+                cartItem.qty = newQty;
+            } else {
+                addModalData.currentCart.push({ id: itemId, qty: newQty });
+            }
+        }
+        
+        renderAddModalGrid();
+    }
+
+    function renderAddModalGrid() {
+        const container = document.getElementById('add-modal-grid');
+        container.innerHTML = '';
+        
+        const { shiftDay } = getShiftInfo();
+        let availableItems = allProducts.filter(p => Number(p.day) === shiftDay);
+        
+        const searchInput = document.getElementById('add-modal-search');
+        const searchTerm = searchInput ? searchInput.value.toLowerCase() : '';
+        if (searchTerm) {
+            availableItems = availableItems.filter(item => item.name.toLowerCase().includes(searchTerm));
+        }
+
+        availableItems.sort((a, b) => Number(b.price) - Number(a.price));
+        
+        let total = 0;
+        addModalData.currentCart.forEach(cartItem => {
+            let product = allProducts.find(p => String(p.id) === String(cartItem.id));
+            let price = product ? product.price : 0;
+            total += (price * cartItem.qty);
+        });
+        document.getElementById('add-modal-total').innerText = total.toFixed(2);
+
+        if(availableItems.length === 0) { 
+            let emptyMsg = searchTerm ? "No items match your search." : "No items available for this shift.";
+            container.innerHTML = `<p class="text-slate-400 col-span-full text-center py-8">${emptyMsg}</p>`; 
+            return; 
+        }
+
+        availableItems.forEach(item => {
+            const cartItem = addModalData.currentCart.find(i => String(i.id) === String(item.id));
+            const selectedQty = cartItem ? cartItem.qty : 0;
+            
+            const oldCartItem = addModalData.oldCart.find(i => String(i.id) === String(item.id));
+            const oldQty = oldCartItem ? oldCartItem.qty : 0;
+            
+            let isOut = false;
+            let stockText = '';
+            let liveRemainingForButton = 0;
+
+            if (item.is_preorder) {
+                let stats = getPreorderStats(item.id, addModalData.orderId);
+                let isAvailableDay = (Number(item.preorder_day) === shiftDay);
+                
+                if (isAvailableDay) {
+                    let liveRemaining = stats.remaining + oldQty - selectedQty;
+                    liveRemainingForButton = liveRemaining;
+                    isOut = (liveRemaining <= 0 && selectedQty === 0);
+                    stockText = `<span class="text-[10px] ${liveRemaining <= 0 ? 'text-red-400 font-bold' : 'text-purple-400 font-bold'}">${liveRemaining} left</span>`;
+                } else {
+                    liveRemainingForButton = 9999; 
+                    stockText = `<span class="text-[10px] text-purple-400 font-bold">${stats.totalOrdered} Ordered</span>`;
+                }
+            } else {
+                const availableStock = item.qty + oldQty; 
+                const liveRemaining = availableStock - selectedQty;
+                liveRemainingForButton = liveRemaining;
+                isOut = (liveRemaining <= 0 && selectedQty === 0);
+                stockText = `<span class="text-[10px] ${liveRemaining <= 0 ? 'text-red-400 font-bold' : 'text-slate-400'}">${liveRemaining} left</span>`;
+            }
+
+            container.innerHTML += `
+                <div class="bg-slate-700 border border-slate-600 rounded-lg p-2 flex items-center gap-3 ${isOut ? 'opacity-50 grayscale' : ''}">
+                    <div class="h-12 w-12 flex-shrink-0 bg-slate-800 rounded overflow-hidden relative">
+                        <img src="${item.image || 'https://placehold.co/400x300?text=No+Image'}" class="w-full h-full object-cover">
+                        ${isOut ? '<div class="absolute inset-0 bg-black/60 flex items-center justify-center"><span class="text-red-500 text-[8px] font-black">OUT</span></div>' : ''}
+                    </div>
+                    
+                    <div class="flex-grow min-w-0 flex flex-col justify-center">
+                        <h4 class="font-bold text-xs text-white truncate">${item.name}</h4>
+                        <div class="flex items-center gap-2 mt-0.5">
+                            <span class="text-emerald-400 font-bold text-[10px]">₱${Number(item.price).toFixed(2)}</span>
+                            ${stockText}
+                        </div>
+                    </div>
+                    
+                    <div class="flex-shrink-0 w-24">
+                        ${selectedQty === 0 ? `
+                            <button onclick="updateAddModalQty('${item.id}', 1)" ${isOut ? 'disabled' : ''} class="w-full bg-slate-800 hover:bg-emerald-600 hover:border-emerald-500 text-white text-[10px] font-bold py-1.5 rounded transition border border-slate-600 shadow-sm"><i class="fa-solid fa-plus mr-1"></i>Add</button>
+                        ` : `
+                            <div class="flex items-center justify-between bg-slate-900 rounded border border-slate-600 p-0.5 shadow-inner">
+                                <button onclick="updateAddModalQty('${item.id}', -1)" class="w-7 h-7 flex items-center justify-center rounded bg-slate-800 text-white hover:bg-slate-700 transition"><i class="fa-solid fa-minus text-[10px]"></i></button>
+                                <span class="font-bold text-white text-xs w-6 text-center">${selectedQty}</span>
+                                <button onclick="updateAddModalQty('${item.id}', 1)" ${(liveRemainingForButton <= 0) ? 'disabled class="w-7 h-7 flex items-center justify-center rounded bg-slate-800 text-slate-500 cursor-not-allowed"' : 'class="w-7 h-7 flex items-center justify-center rounded bg-slate-800 text-white hover:bg-slate-700 transition"'}><i class="fa-solid fa-plus text-[10px]"></i></button>
+                            </div>
+                        `}
+                    </div>
+                </div>
+            `;
+        });
+    }
+
+    async function saveAddedItems() {
+        if (isProcessingRequest) return;
+        
+        const pass = sessionStorage.getItem('canteen_admin_pass') || '';
+        let total = 0; let detailsArr = [];
+        
+        addModalData.currentCart.forEach(cartItem => {
+            let product = allProducts.find(p => String(p.id) === String(cartItem.id));
+            let price = product ? product.price : 0;
+            let name = product ? product.name : cartItem.id;
+            
+            let stockBefore = product ? product.qty : 0;
+            let totalStock = (product && product.total_qty !== null && product.total_qty !== undefined) ? product.total_qty : stockBefore;
+            
+            total += (price * cartItem.qty);
+            detailsArr.push(`${cartItem.qty}x ${name} (Stock left: ${stockBefore} of ${totalStock})`);
+        });
+        
+        const newDetails = detailsArr.join(', ');
+        
+        isProcessingRequest = true;
+        showLoading(true);
+        try {
+            const { error } = await supaClient.rpc('admin_edit_order_advanced', {
+                p_admin_pass: pass, p_order_id: addModalData.orderId, p_new_details: newDetails,
+                p_new_total: total, p_old_cart: addModalData.oldCart, p_new_cart: addModalData.currentCart
+            });
+            if (error) throw error;
+            
+            alert("Ticket updated successfully!"); 
+            closeAddModal();
+            await fetchDashboardData(true); 
+            await fetchAllReportsData(true);
+            await fetchMenuData(true);
+        } catch(e) {
+            alert("Error updating order. Unauthorized."); console.error(e);
+        } finally { 
+            showLoading(false); 
+            isProcessingRequest = false;
+        }
+    }
+
+
+    // --- PARTIAL CLAIM MODAL LOGIC ---
+    function openPartialClaimModal(orderId) {
+        let ord = currentShiftOrders.find(o => o.order_id === orderId) || allReportOrders.find(o => o.order_id === orderId);
+        if (!ord || !ord.cart_data || ord.cart_data === 'null') return alert("Cannot partially claim this order because it lacks detailed cart data.");
+
+        partialClaimData.orderId = orderId;
+        try {
+            partialClaimData.originalCart = JSON.parse(ord.cart_data);
+            partialClaimData.claimCart = partialClaimData.originalCart.map(item => ({ id: item.id, qty: 0 }));
+        } catch(e) { return alert("Invalid cart data structure."); }
+
+        document.getElementById('partial-modal-id').innerText = orderId;
+        document.getElementById('partial-claim-modal').classList.remove('hidden');
+        renderPartialClaimModal();
+    }
+
+    function closePartialClaimModal() { document.getElementById('partial-claim-modal').classList.add('hidden'); }
+
+    function updatePartialClaimQty(itemId, change) {
+        let claimItem = partialClaimData.claimCart.find(i => String(i.id) === String(itemId));
+        let origItem = partialClaimData.originalCart.find(i => String(i.id) === String(itemId));
+        
+        if (!claimItem || !origItem) return;
+        
+        let newQty = claimItem.qty + change;
+        if (newQty < 0) newQty = 0;
+        if (newQty > origItem.qty) newQty = origItem.qty; 
+        
+        claimItem.qty = newQty;
+        renderPartialClaimModal();
+    }
+
+    function renderPartialClaimModal() {
+        const container = document.getElementById('partial-claim-items');
+        let total = 0; container.innerHTML = '';
+        
+        partialClaimData.originalCart.forEach(origItem => {
+            let claimItem = partialClaimData.claimCart.find(i => String(i.id) === String(origItem.id));
+            let claimQty = claimItem ? claimItem.qty : 0;
+            
+            let product = allProducts.find(p => String(p.id) === String(origItem.id));
+            let price = product ? product.price : 0;
+            let name = product ? product.name : origItem.id;
+            
+            total += (price * claimQty);
+            
+            container.innerHTML += `
+                <div class="flex justify-between items-center bg-slate-800 p-3 rounded-lg border border-slate-700 mb-2">
+                    <div>
+                        <p class="text-white font-bold text-sm">${name}</p>
+                        <p class="text-emerald-400 text-xs">₱${Number(price).toFixed(2)} (Max: ${origItem.qty})</p>
+                    </div>
+                    <div class="flex items-center gap-2 bg-slate-900 p-1 rounded-md border border-slate-700">
+                        <button onclick="updatePartialClaimQty('${origItem.id}', -1)" class="w-6 h-6 bg-slate-700 hover:bg-slate-600 rounded text-white transition"><i class="fa-solid fa-minus text-[10px]"></i></button>
+                        <span class="w-6 text-center text-white text-sm font-bold text-blue-400">${claimQty}</span>
+                        <button onclick="updatePartialClaimQty('${origItem.id}', 1)" class="w-6 h-6 bg-slate-700 hover:bg-slate-600 rounded text-white transition"><i class="fa-solid fa-plus text-[10px]"></i></button>
+                    </div>
+                </div>
+            `;
+        });
+        
+        document.getElementById('partial-modal-total').innerText = total.toFixed(2);
+    }
+
+    async function processPartialClaim() {
+        if (isProcessingRequest) return;
+        
+        const pass = sessionStorage.getItem('canteen_admin_pass') || '';
+        const status = document.getElementById('partial-status').value;
+        const payment = document.getElementById('partial-payment').value;
+        
+        let activeClaimCart = partialClaimData.claimCart.filter(i => i.qty > 0);
+        
+        if (activeClaimCart.length === 0) return alert("Please select at least one item to claim.");
+        
+        let isFullClaim = true;
+        partialClaimData.originalCart.forEach(orig => {
+            let claim = activeClaimCart.find(c => String(c.id) === String(orig.id));
+            if (!claim || claim.qty !== orig.qty) isFullClaim = false;
+        });
+        
+        isProcessingRequest = true;
+        
+        if (isFullClaim) {
+            showLoading(true);
+            try {
+                await supaClient.rpc('admin_update_status', { 
+                    p_admin_pass: pass, p_order_id: partialClaimData.orderId, p_status: status, p_payment: payment 
+                });
+                await fetchDashboardData(true);
+                await fetchAllReportsData(true);
+                await fetchMenuData(true);
+                closePartialClaimModal();
+                alert("Order fully claimed.");
+            } catch(e) { alert("Error updating order."); }
+            showLoading(false);
+            isProcessingRequest = false;
+            return;
+        }
+
+        // --- Attach Audit Trail to the Claimed Ticket ---
+        let claimTotal = 0; let claimDetailsArr = [];
+        activeClaimCart.forEach(c => {
+            let p = allProducts.find(x => String(x.id) === String(c.id));
+            let stockBefore = p ? p.qty : 0;
+            let totalStock = (p && p.total_qty !== null && p.total_qty !== undefined) ? p.total_qty : stockBefore;
+            
+            claimTotal += (p ? p.price : 0) * c.qty;
+            claimDetailsArr.push(`${c.qty}x ${p ? p.name : c.id} (Stock at Claim: ${stockBefore} of ${totalStock})`);
+        });
+        let claimDetails = claimDetailsArr.join(', ');
+
+        // --- Attach Audit Trail to the Remaining Old Ticket ---
+        let remainingCart = []; let remainingTotal = 0; let remainingDetailsArr = [];
+        partialClaimData.originalCart.forEach(orig => {
+            let claim = activeClaimCart.find(c => String(c.id) === String(orig.id));
+            let rQty = orig.qty - (claim ? claim.qty : 0);
+            if (rQty > 0) {
+                remainingCart.push({ id: orig.id, qty: rQty });
+                let p = allProducts.find(x => String(x.id) === String(orig.id));
+                let stockBefore = p ? p.qty : 0;
+                let totalStock = (p && p.total_qty !== null && p.total_qty !== undefined) ? p.total_qty : stockBefore;
+                
+                remainingTotal += (p ? p.price : 0) * rQty;
+                remainingDetailsArr.push(`${rQty}x ${p ? p.name : orig.id} (Stock at Split: ${stockBefore} of ${totalStock})`);
+            }
+        });
+        let remainingDetails = remainingDetailsArr.join(', ');
+
+        showLoading(true);
+        try {
+            let ord = currentShiftOrders.find(o => o.order_id === partialClaimData.orderId) || allReportOrders.find(o => o.order_id === partialClaimData.orderId);
+            const newOrderId = 'SPLT-' + Math.floor(100000 + Math.random() * 900000);
+
+            let usedRawInsert = false;
+
+            // 1. Create the new split ticket
+            let { error: insertErr } = await supaClient.from('orders').insert({
+                order_id: newOrderId,
+                employee_id: ord.employee_id,
+                name: ord.name,
+                details: claimDetails,
+                total: claimTotal,
+                status: status,
+                payment: payment,
+                cart_data: JSON.stringify(activeClaimCart)
+            });
+
+            if (insertErr) {
+                // If raw insert fails, use Walk-in RPC (which automatically deducts stock)
+                let { error: rpcErr } = await supaClient.rpc('admin_process_walkin', {
+                    p_admin_pass: pass, p_order_id: newOrderId, p_name: ord.name,
+                    p_details: claimDetails, p_total: claimTotal, p_status: status,
+                    p_payment: payment, p_cart_data: activeClaimCart
+                });
+                if (rpcErr) throw rpcErr;
+            } else {
+                // Track that we used the raw insert, which does NOT automatically deduct stock
+                usedRawInsert = true;
+            }
+
+            // 2. Update the old ticket with the remaining items (This refunds the claimed stock to the DB)
+            const { error: editErr } = await supaClient.rpc('admin_edit_order_advanced', {
+                p_admin_pass: pass, p_order_id: partialClaimData.orderId,
+                p_new_details: remainingDetails, p_new_total: remainingTotal,
+                p_old_cart: partialClaimData.originalCart, p_new_cart: remainingCart
+            });
+            if (editErr) throw editErr;
+
+            // 3. BALANCE THE MATH: If we used the raw insert, manually deduct the items that Step 2 just refunded!
+            if (usedRawInsert) {
+                await supaClient.rpc('deduct_stock', { p_cart_data: activeClaimCart });
+            }
+
+            alert("Partial claim processed successfully! Order was split.");
+            closePartialClaimModal();
+            await fetchDashboardData(true); 
+            await fetchAllReportsData(true);
+            await fetchMenuData(true); // Force UI refresh
+
+        } catch (err) {
+            console.error(err);
+            alert("Failed to process partial claim. Check database permissions.");
+        } finally {
+            showLoading(false);
+            isProcessingRequest = false;
+        }
+    }
+
+
+    async function adminCancelOrder(orderId) {
+        if (isProcessingRequest) return;
+        if(!confirm("Are you sure you want to completely cancel this order and return items to stock?")) return;
+        
+        isProcessingRequest = true;
+        const pass = sessionStorage.getItem('canteen_admin_pass') || '';
+        showLoading(true);
+        try {
+            const { error } = await supaClient.rpc('admin_cancel_order', { p_admin_pass: pass, p_order_id: orderId });
+            if (error) throw error;
+            
+            // Force fetch fresh data so the UI reflects the backend's stock restoration instantly
+            await fetchDashboardData(true); 
+            await fetchAllReportsData(true);
+            await fetchMenuData(true);
+        } catch(e) { 
+            alert("Error cancelling order or already cancelled."); 
+        } finally { 
+            showLoading(false); 
+            isProcessingRequest = false;
+        }
+    }
+
+    function renderTickets() {
+        const container = document.getElementById('live-orders');
+        container.innerHTML = '';
+
+        const { shiftDay: currentShiftDay, isShiftActive } = getShiftInfo();
+        let uniqueOrdersMap = new Map();
+
+        if (isShiftActive) {
+            currentShiftOrders.forEach(ord => {
+                let targetDay = getOrderTargetDay(ord);
+                if (targetDay === null || targetDay === currentShiftDay) {
+                    uniqueOrdersMap.set(ord.order_id, ord);
+                }
+            });
+
+            allReportOrders.forEach(ord => {
+                let targetDay = getOrderTargetDay(ord);
+                if (targetDay === currentShiftDay) {
+                    uniqueOrdersMap.set(ord.order_id, ord);
+                }
+            });
+        }
+
+        let finalDailyOrders = Array.from(uniqueOrdersMap.values());
+
+        let filtered = finalDailyOrders.filter(ord => 
+            (ord.name && ord.name.toLowerCase().includes(state.daily.search)) || 
+            (ord.order_id && String(ord.order_id).toLowerCase().includes(state.daily.search)) ||
+            (ord.details && ord.details.toLowerCase().includes(state.daily.search))
+        );
+        
+        filtered.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+
+        const startIndex = renderPaginationControls(filtered.length, 'daily', 'pagination-controls');
+        const paginatedOrders = filtered.slice(startIndex, startIndex + itemsPerPage);
+
+        if(paginatedOrders.length === 0) {
+            let emptyMsg = isShiftActive ? "No matching orders found." : "Shift has ended. No active orders.";
+            container.innerHTML = `<p class="text-slate-500 italic p-4">${emptyMsg}</p>`;
+            return;
+        }
+
+        paginatedOrders.forEach(ord => {
+            let isPending = ord.status === 'Pending';
+            let isDuePreorder = ord.status === 'Pre-Order';
+            let isReserved = ord.status === 'Reserved';
+            let isUnpaid = ord.status === 'Claimed - Not Yet Paid'; 
+            let isCancelled = ord.status === 'Cancelled';
+            
+            let isActive = isPending || isReserved || isUnpaid || isDuePreorder;
+            
+            let bg = 'bg-slate-700/50 border-slate-600 opacity-60';
+            let statusBadge = '';
+
+            if (isPending) {
+                bg = 'bg-slate-700 border-amber-500/50';
+                statusBadge = '<span class="bg-amber-500/20 text-amber-400 border border-amber-500/30 px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider"><i class="fa-solid fa-fire-burner mr-1"></i>New/Pending</span>';
+            } else if (isDuePreorder) {
+                bg = 'bg-slate-700 border-blue-500/50';
+                statusBadge = '<span class="bg-blue-500/20 text-blue-400 border border-blue-500/30 px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider"><i class="fa-solid fa-box-open mr-1"></i>Pre-Order (Ready)</span>';
+            } else if (isReserved) {
+                bg = 'bg-slate-700 border-blue-500/50';
+                statusBadge = '<span class="bg-blue-500/20 text-blue-400 border border-blue-500/30 px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider"><i class="fa-solid fa-box-open mr-1"></i>Reserved</span>';
+            } else if (isUnpaid) {
+                bg = 'bg-slate-700 border-red-500/50';
+                statusBadge = '<span class="bg-red-500/20 text-red-400 border border-red-500/30 px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider"><i class="fa-solid fa-hand-holding-dollar mr-1"></i>Unpaid</span>';
+            } else if (isCancelled) {
+                statusBadge = '<span class="bg-slate-700/50 text-slate-400 border border-slate-600 px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider"><i class="fa-solid fa-ban mr-1"></i>Cancelled</span>';
+            } else {
+                statusBadge = '<span class="bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider"><i class="fa-solid fa-check-double mr-1"></i>Paid</span>';
+            }
+
+            let timeString = new Date(ord.created_at).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+            
+            let displayId = ord.employee_id;
+            if (displayId === 'WALK-IN' && ord.name && ord.name !== 'Walk-In Customer') {
+                let existingEmp = allEmployees.find(e => e.name === ord.name);
+                if (existingEmp) displayId = existingEmp.employee_id;
+            }
+
+            let idLabel = (displayId === 'WALK-IN' || !displayId) 
+                ? '<span class="bg-indigo-500/20 text-indigo-400 px-1.5 py-0.5 rounded text-[10px] font-bold">Walk-in</span>' 
+                : `ID: ${displayId}`;
+
+            let actionHTML = '';
+            if (isActive) {
+                let totalQty = 0;
+                try {
+                    let cart = JSON.parse(ord.cart_data);
+                    if (Array.isArray(cart)) {
+                        totalQty = cart.reduce((sum, item) => sum + (item.qty || 0), 0);
+                    }
+                } catch(e) {}
+                let partialBtn = totalQty > 1 ? `<button onclick="openPartialClaimModal('${ord.order_id}')" class="flex-1 sm:flex-none bg-blue-500 hover:bg-blue-600 text-white px-3 py-1.5 rounded-lg font-bold transition shadow shadow-blue-500/20 text-xs whitespace-nowrap" title="Claim only some items"><i class="fa-solid fa-arrows-split-up-and-left mr-1"></i>Partial</button>` : '';
+
+                actionHTML = `
+                    <div class="flex flex-col items-end gap-2 w-full sm:w-auto">
+                        <div class="flex gap-1.5">
+                            <button onclick="openAddModal('${ord.order_id}')" class="bg-slate-800 hover:bg-emerald-500 hover:text-white hover:border-emerald-500 text-slate-300 border border-slate-600 px-3 py-1 rounded-lg text-[10px] font-bold transition shadow-sm"><i class="fa-solid fa-plus mr-1"></i>Add</button>
+                            <button onclick="openEditModal('${ord.order_id}')" class="bg-slate-800 hover:bg-slate-600 text-slate-300 border border-slate-600 px-3 py-1 rounded-lg text-[10px] font-bold transition shadow-sm"><i class="fa-solid fa-pen mr-1"></i>Edit</button>
+                            <button onclick="adminCancelOrder('${ord.order_id}')" class="bg-slate-800 hover:bg-red-500 hover:text-white hover:border-red-500 text-slate-300 border border-slate-600 px-3 py-1 rounded-lg text-[10px] font-bold transition shadow-sm"><i class="fa-solid fa-xmark mr-1"></i>Cancel</button>
+                        </div>
+                        <div class="flex flex-col sm:flex-row items-end sm:items-center gap-2 mt-1 sm:mt-0 w-full sm:w-auto">
+                            <select id="pay-${ord.order_id}" class="bg-slate-900 border border-slate-600 text-white text-xs rounded-lg focus:ring-emerald-500 px-2 py-1.5 outline-none">
+                                <option value="Cash" ${ord.payment==='Cash'?'selected':''}>Cash</option>
+                                <option value="GCash" ${ord.payment==='GCash'?'selected':''}>GCash</option>
+                                <option value="BPI" ${ord.payment==='BPI'?'selected':''}>BPI</option>
+                            </select>
+                            <div class="flex gap-1.5 w-full sm:w-auto">
+                                ${partialBtn}
+                                ${(isPending || isReserved || isDuePreorder) ? `<button onclick="changeStatus('${ord.order_id}', 'Claimed - Not Yet Paid')" class="flex-1 sm:flex-none bg-red-500 hover:bg-red-600 text-white px-3 py-1.5 rounded-lg font-bold transition shadow shadow-red-500/20 text-xs whitespace-nowrap">Unpaid</button>` : ''}
+                                <button onclick="changeStatus('${ord.order_id}', 'Claimed')" class="flex-1 sm:flex-none bg-emerald-500 hover:bg-emerald-600 text-white px-3 py-1.5 rounded-lg font-bold transition shadow shadow-emerald-500/20 text-xs whitespace-nowrap">${isUnpaid ? 'Mark Paid' : 'Paid'}</button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            } else {
+                actionHTML = `
+                    <div class="flex flex-col items-end">
+                        <span class="text-xs ${isCancelled ? 'text-slate-500' : 'text-emerald-500'} font-medium">Mode: ${ord.payment || 'N/A'}</span>
+                    </div>
+                `;
+            }
+
+            // Formats line breaks 
+            let displayDetails = ord.details ? ord.details.replace(/(, )(\d+x)/g, '<br><span class="text-[10px] text-slate-500 border-t border-slate-700 w-full block mt-1 pt-1"></span>$2') : '';
+            
+            // --- NEW: Fetch Paid Timestamp from Database ---
+            let paidTimeStr = '';
+            if (ord.status === 'Claimed' && ord.paid_at) {
+                let pTime = new Date(ord.paid_at); 
+                paidTimeStr = `<br><span class="text-[10px] text-emerald-400 font-bold bg-emerald-500/10 px-2 py-0.5 rounded mt-1.5 mb-1 inline-block"><i class="fa-regular fa-clock mr-1"></i>Paid: ${pTime.toLocaleString([], {month: 'short', day: 'numeric', hour: '2-digit', minute:'2-digit'})}</span>`;
+            }
+
+            container.innerHTML += `
+                <div class="p-4 border rounded-xl mb-3 flex flex-col md:flex-row justify-between items-start md:items-center gap-4 ${bg} hover:border-slate-400 transition duration-300">
+                    <div class="w-full md:w-auto">
+                        <div class="flex items-center flex-wrap gap-2 sm:gap-3 mb-2">
+                            <span class="font-bold text-white text-sm">${ord.order_id}</span>
+                            ${statusBadge}
+                            <span class="text-xs text-slate-400"><i class="fa-regular fa-clock mr-1"></i>${timeString}</span>
+                            <span class="text-xs bg-slate-900 border border-slate-600 px-2 py-1 rounded text-slate-300 shadow-inner">${ord.name} (${idLabel})</span>
+                        </div>
+                        <p class="text-slate-200 text-sm whitespace-normal min-w-[250px] leading-relaxed"><i class="fa-solid fa-utensils text-slate-500 mr-2"></i>${displayDetails} ${paidTimeStr}</p>
+                    </div>
+                    <div class="flex items-center gap-4 w-full md:w-auto justify-between bg-slate-900/50 p-2.5 rounded-lg border border-slate-700">
+                        <span class="font-bold ${isCancelled ? 'text-slate-400 line-through' : 'text-emerald-400'} text-lg tracking-tight">₱${Number(ord.total).toFixed(2)}</span>
+                        ${actionHTML}
+                    </div>
+                </div>`;
+        });
+    }
+
+    async function changeStatus(orderId, status) {
+        if (isProcessingRequest) return;
+        isProcessingRequest = true;
+        
+        const paymentMode = document.getElementById(`pay-${orderId}`).value;
+        const pass = sessionStorage.getItem('canteen_admin_pass') || '';
+        showLoading(true);
+        try {
+            await supaClient.rpc('admin_update_status', { 
+                p_admin_pass: pass, p_order_id: orderId, p_status: status, p_payment: paymentMode 
+            });
+            await fetchDashboardData(true);
+            await fetchAllReportsData(true);
+        } catch(e) { alert("Unauthorized Database Action"); }
+        finally {
+            showLoading(false);
+            isProcessingRequest = false;
+        }
+    }
+
+    function handlePosSearch() {
+        currentPosSearchQuery = document.getElementById('pos-search').value.toLowerCase();
+        renderAdminPos();
+    }
+    
+    function setPosFilter(filterType) {
+        currentPosFilter = filterType;
+        
+        const buttons = ['all', 'today', 'preorder'];
+        buttons.forEach(btn => {
+            const el = document.getElementById(`pos-filter-${btn}`);
+            if (btn === filterType) {
+                el.className = "px-4 py-1.5 rounded-lg text-xs font-bold transition bg-indigo-500 text-white shadow-md whitespace-nowrap";
+            } else {
+                el.className = "px-4 py-1.5 rounded-lg text-xs font-bold transition bg-slate-900 text-slate-400 border border-slate-600 hover:bg-slate-700 hover:text-white whitespace-nowrap";
+            }
+        });
+
+        renderAdminPos();
+    }
+
+    function renderAdminPos() {
+        const container = document.getElementById('pos-menu-grid');
+        container.innerHTML = '';
+        
+        const { shiftDay, isShiftActive } = getShiftInfo();
+
+        let todayItems = isShiftActive 
+            ? allProducts.filter(item => Number(item.day) === shiftDay && !item.is_preorder) 
+            : [];
+            
+        let preorderItems = allProducts.filter(item => item.is_preorder && Number(item.preorder_day) !== shiftDay);
+
+        if (currentPosSearchQuery) {
+            todayItems = todayItems.filter(item => item.name.toLowerCase().includes(currentPosSearchQuery));
+            preorderItems = preorderItems.filter(item => item.name.toLowerCase().includes(currentPosSearchQuery));
+        }
+        
+        if (currentPosFilter === 'today') {
+            preorderItems = [];
+        } else if (currentPosFilter === 'preorder') {
+            todayItems = [];
+        }
+
+        let availableItems = [...todayItems, ...preorderItems];
+
+        if(availableItems.length === 0) { 
+            let emptyMsg = isShiftActive ? "No items available." : "Shift has ended. Menu is currently closed.";
+            if (currentPosSearchQuery || currentPosFilter !== 'all') emptyMsg = "No items match your search or filter.";
+            container.innerHTML = `<div class="col-span-full mt-4 bg-slate-800 p-6 rounded-2xl text-center border border-slate-700 text-slate-400 font-bold">${emptyMsg}</div>`; 
+            return; 
+        }
+
+        let processedItems = availableItems.map(item => {
+            const cartItem = adminCart.find(i => String(i.id) === String(item.id));
+            const selectedQty = cartItem ? cartItem.qty : 0;
+            let isOut = false;
+            let stockText = '';
+
+            if (item.is_preorder) {
+                let stats = getPreorderStats(item.id);
+                let isAvailableDay = (Number(item.preorder_day) === shiftDay);
+                
+                if (isAvailableDay) {
+                    let liveRemaining = stats.remaining - selectedQty;
+                    isOut = (liveRemaining <= 0);
+                    stockText = `<span class="text-xs ${isOut ? 'text-red-400 font-bold' : 'text-purple-400 font-bold'}">${liveRemaining} Left</span>`;
+                } else {
+                    stockText = `<span class="text-xs text-purple-400 font-bold">${stats.totalOrdered} Ordered</span>`;
+                }
+            } else {
+                const liveQty = item.qty - selectedQty;
+                isOut = (liveQty <= 0);
+                stockText = `<span class="text-xs ${isOut ? 'text-red-400 font-bold' : 'text-slate-400'}">${liveQty} left</span>`;
+            }
+
+            return {
+                ...item,
+                _isOut: isOut,
+                _stockText: stockText,
+                _sortPrice: Number(item.price) || 0
+            };
+        });
+
+        processedItems.sort((a, b) => {
+            if (a._isOut !== b._isOut) {
+                return a._isOut ? 1 : -1; 
+            }
+            return b._sortPrice - a._sortPrice; 
+        });
+
+        processedItems.forEach(item => {
+            container.innerHTML += `
+                <div onclick="${item._isOut ? '' : `addToAdminCart('${item.id}')`}" class="bg-slate-700 border border-slate-600 rounded-xl overflow-hidden ${item._isOut ? 'opacity-50 grayscale cursor-not-allowed' : 'cursor-pointer hover:border-emerald-500 hover:shadow-lg transition'}">
+                    <div class="h-28 w-full bg-slate-800 relative">
+                        <img src="${item.image || 'https://placehold.co/400x300?text=No+Image'}" class="w-full h-full object-cover">
+                        ${item.is_preorder ? '<div class="absolute top-2 left-2 bg-purple-500 text-white text-[9px] font-bold px-2 py-0.5 rounded shadow-sm">PRE-ORDER</div>' : ''}
+                        ${item._isOut ? '<div class="absolute inset-0 bg-black/50 flex items-center justify-center"><span class="bg-red-500 text-white text-xs font-bold px-2 py-1 rounded">SOLD OUT</span></div>' : ''}
+                    </div>
+                    <div class="p-3">
+                        <h4 class="font-bold text-sm text-white truncate">${item.name}</h4>
+                        <div class="flex justify-between items-center mt-1">
+                            <span class="text-emerald-400 font-bold text-sm">₱${Number(item.price).toFixed(2)}</span>
+                            ${item._stockText}
+                        </div>
+                    </div>
+                </div>
+            `;
+        });
+    }
+
+    function addToAdminCart(itemId) {
+        const item = allProducts.find(i => String(i.id) === String(itemId));
+        const existing = adminCart.find(i => String(i.id) === String(itemId));
+        
+        const { shiftDay } = getShiftInfo();
+
+        if (item.is_preorder) {
+            let isAvailableDay = (Number(item.preorder_day) === shiftDay);
+            if (isAvailableDay) {
+                let stats = getPreorderStats(itemId);
+                let currentQty = existing ? existing.qty : 0;
+                if (currentQty + 1 > stats.remaining) return alert("All pre-orders have been claimed/sold out!");
+            }
+        } else {
+            if (existing && existing.qty + 1 > item.qty) return alert(`Only ${item.qty} in stock!`); 
+            if (!existing && 1 > item.qty) return alert("Out of stock!");
+        }
+
+        if (existing) { 
+            existing.qty++; 
+        } else { 
+            adminCart.push({ ...item, qty: 1 }); 
+        }
+        renderAdminCart();
+        renderAdminPos(); 
+    }
+
+    function updateAdminCartQty(itemId, change) {
+        let existing = adminCart.find(i => String(i.id) === String(itemId));
+        if(!existing) return;
+        const item = allProducts.find(i => String(i.id) === String(itemId));
+        let newQty = existing.qty + change;
+        
+        const { shiftDay } = getShiftInfo();
+
+        if (item.is_preorder) {
+            let isAvailableDay = (Number(item.preorder_day) === shiftDay);
+            if (isAvailableDay) {
+                let stats = getPreorderStats(itemId);
+                if (newQty > stats.remaining) return alert("All pre-orders have been claimed/sold out!");
+            }
+        } else {
+            if(newQty > item.qty) return alert(`Only ${item.qty} in stock!`);
+        }
+        
+        if(newQty <= 0) adminCart = adminCart.filter(i => String(i.id) !== String(itemId)); 
+        else existing.qty = newQty;
+        
+        renderAdminCart();
+        renderAdminPos(); 
+    }
+
+    function renderAdminCart() {
+        const container = document.getElementById('pos-cart-items');
+        let total = 0; container.innerHTML = '';
+        
+        if(adminCart.length === 0) {
+            container.innerHTML = '<div class="text-center py-10 opacity-50"><i class="fa-solid fa-basket-shopping text-4xl mb-2"></i><p class="text-slate-400">Cart is empty</p></div>';
+            document.getElementById('pos-checkout-btn').disabled = true;
+        } else {
+            document.getElementById('pos-checkout-btn').disabled = false;
+            adminCart.forEach(item => {
+                total += (Number(item.price) * item.qty);
+                container.innerHTML += `
+                    <div class="flex justify-between items-center mb-3 bg-slate-800 p-3 rounded-lg border border-slate-700 shadow-sm gap-2">
+                        <div class="flex-1 min-w-0">
+                            <p class="text-sm font-bold text-white truncate">${item.name}</p>
+                            <p class="text-xs text-slate-400">₱${Number(item.price).toFixed(2)}</p>
+                        </div>
+                        
+                        <div class="flex items-center gap-2 bg-slate-900 rounded border border-slate-700 p-1 flex-shrink-0">
+                            <button onclick="updateAdminCartQty('${item.id}', -1)" class="w-8 h-8 flex items-center justify-center bg-slate-800 hover:bg-slate-700 rounded text-white transition shadow-sm"><i class="fa-solid fa-minus text-xs"></i></button>
+                            <span class="text-sm font-bold w-6 text-center text-white">${item.qty}</span>
+                            <button onclick="updateAdminCartQty('${item.id}', 1)" class="w-8 h-8 flex items-center justify-center bg-slate-800 hover:bg-slate-700 rounded text-white transition shadow-sm"><i class="fa-solid fa-plus text-xs"></i></button>
+                        </div>
+                    </div>`;
+            });
+        }
+        document.getElementById('pos-total').innerText = total.toFixed(2);
+    }
+
+    async function processWalkIn() {
+        if(adminCart.length === 0 || isProcessingRequest) return;
+        
+        // 1. VALIDATE FIRST: Grab the name and check it before locking the UI
+        let walkInName = document.getElementById('pos-customer-name').value.trim();
+        if (!walkInName) {
+            alert("Please select or enter a customer name!");
+            return; // Abort instantly. No loading screen needed yet!
+        }
+        
+        // 2. LOCK UI: Now that validation passed, we can safely show the loading screen
+        isProcessingRequest = true;
+        document.getElementById('pos-checkout-btn').disabled = true; 
+        document.getElementById('pos-checkout-btn').innerText = "Processing...";
+        showLoading(true);
+        
+        const total = adminCart.reduce((sum, item) => sum + (Number(item.price) * item.qty), 0);
+        const paymentMode = document.getElementById('pos-payment').value; 
+        const posStatus = document.getElementById('pos-status').value;
+        const details = adminCart.map(item => {
+            let dbItem = allProducts.find(p => String(p.id) === String(item.id));
+            let stockBefore = dbItem ? dbItem.qty : 0;
+            let totalStock = (dbItem && dbItem.total_qty !== null && dbItem.total_qty !== undefined) ? dbItem.total_qty : stockBefore;
+            let stockAfter = stockBefore - item.qty;
+            
+            return `${item.qty}x ${item.name} (Stock left: ${stockAfter} of ${totalStock})`;
+        }).join(', ');
+        
+        const cartDataArray = adminCart.map(item => ({ id: item.id, qty: item.qty }));
+        
+        const orderId = 'WLK-' + Math.floor(100000 + Math.random() * 900000);
+        const pass = sessionStorage.getItem('canteen_admin_pass') || '';
+
+        try {
+            // This single database function handles creating the order AND deducting the stock!
+            const { error } = await supaClient.rpc('admin_process_walkin', { 
+                p_admin_pass: pass, p_order_id: orderId, p_name: walkInName, 
+                p_details: details, p_total: total, p_status: posStatus, 
+                p_payment: paymentMode, p_cart_data: cartDataArray 
+            });
+            
+            if (error) throw error; 
+
+            alert("Walk-in Order Processed!");
+            adminCart = []; 
+            document.getElementById('pos-customer-name').value = ''; 
+            
+            await fetchMenuData(true); // Force Immediate UI Update
+            renderAdminCart(); renderAdminPos(); 
+
+        } catch (e) { 
+            alert("Error processing order."); console.error(e); 
+        } finally { 
+            showLoading(false); 
+            document.getElementById('pos-checkout-btn').innerText = "Complete Order"; 
+            if(adminCart.length > 0) document.getElementById('pos-checkout-btn').disabled = false;
+            isProcessingRequest = false;
+        }
+    }
+
+    let selectedDailyCustomer = '';
+    let activeDailyOrders = [];
+
+    function populateDailyCustomerDropdown() {
+        const list = document.getElementById('dailyCustomerDropdown');
+        let activeNames = new Set();
+        allReportOrders.forEach(o => {
+            if (['Pending', 'Reserved', 'Claimed - Not Yet Paid', 'Pre-Order'].includes(o.status)) {
+                if (o.name && o.name !== 'Walk-In Customer') activeNames.add(o.name);
+            }
+        });
+        
+        let sortedNames = Array.from(activeNames).sort();
+        list.innerHTML = sortedNames.map(n => `<li onmousedown="selectDailyCustomer('${n}')" class="px-4 py-2 hover:bg-slate-700 cursor-pointer text-sm border-b border-slate-700 last:border-none transition">${n}</li>`).join('');
+    }
+
+    function filterDailyCustomerDropdown() {
+        const input = document.getElementById('daily-customer-search').value.toLowerCase();
+        const items = document.getElementById('dailyCustomerDropdown').getElementsByTagName('li');
+        let hasVisible = false;
+        
+        for (let i = 0; i < items.length; i++) {
+            if (items[i].innerText.toLowerCase().includes(input)) { items[i].style.display = ""; hasVisible = true; } 
+            else { items[i].style.display = "none"; }
+        }
+        document.getElementById('dailyCustomerDropdown').classList.toggle('hidden', !hasVisible);
+        
+        if (!input) {
+             document.getElementById('daily-customer-results').innerHTML = '<div class="text-center py-10 opacity-50"><p class="text-slate-400">Select a customer to view their total</p></div>';
+             document.getElementById('daily-customer-total').innerText = '0.00';
+             document.getElementById('daily-customer-change').innerText = '0.00';
+             selectedDailyCustomer = '';
+             activeDailyOrders = [];
+        }
+    }
+
+    function showDailyCustomerDropdown() { populateDailyCustomerDropdown(); document.getElementById('dailyCustomerDropdown').classList.remove('hidden'); }
+    function hideDailyCustomerDropdownDelayed() { setTimeout(() => { document.getElementById('dailyCustomerDropdown').classList.add('hidden'); }, 200); }
+
+    function selectDailyCustomer(name) { 
+        document.getElementById('daily-customer-search').value = name; 
+        document.getElementById('dailyCustomerDropdown').classList.add('hidden');
+        selectedDailyCustomer = name;
+        renderCustomerTab(name);
+    }
+
+    function renderCustomerTab(name) {
+        if (!name) return;
+        const container = document.getElementById('daily-customer-results');
+        container.innerHTML = '';
+        let totalOwed = 0;
+
+        let customerOrders = allReportOrders.filter(o => o.name === name && o.status !== 'Cancelled');
+        let owedOrders = customerOrders.filter(o => ['Pending', 'Reserved', 'Claimed - Not Yet Paid', 'Pre-Order'].includes(o.status));
+        let paidOrders = customerOrders.filter(o => o.status === 'Claimed');
+
+        activeDailyOrders = owedOrders;
+
+        if (owedOrders.length === 0 && paidOrders.length === 0) {
+             container.innerHTML = '<p class="text-sm text-slate-400 text-center mt-4">No records found.</p>';
+        }
+
+        if (owedOrders.length > 0) {
+            container.innerHTML += `<h4 class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1 mt-1">Unpaid / Active Orders</h4>`;
+            owedOrders.forEach(o => {
+                totalOwed += Number(o.total);
+                let statusColor = o.status === 'Claimed - Not Yet Paid' ? 'text-red-400' : 'text-amber-400';
+                if (o.status === 'Reserved' || o.status === 'Pre-Order') statusColor = 'text-blue-400';
+
+                // Format the details to stack neatly without the commas
+                let formattedDetails = o.details ? o.details.replace(/(, )(\d+x)/g, '<br>$2') : 'No details';
+
+                container.innerHTML += `
+                    <div class="bg-slate-800 border border-slate-600 p-2.5 rounded-lg flex justify-between items-center shadow-sm mb-2 gap-2">
+                        <div class="flex-shrink-0 w-24">
+                            <p class="text-[10px] font-bold text-white truncate">${o.order_id}</p>
+                            <p class="text-[9px] ${statusColor} font-bold">${o.status}</p>
+                        </div>
+                        
+                        <div class="flex-grow min-w-0 px-2 border-l border-slate-700">
+                            <p class="text-[9px] text-slate-300 leading-tight break-words max-h-12 overflow-y-auto hide-scroll font-medium">${formattedDetails}</p>
+                        </div>
+
+                        <div class="flex-shrink-0 text-right">
+                            <span class="text-xs font-black text-white whitespace-nowrap">₱${Number(o.total).toFixed(2)}</span>
+                        </div>
+                    </div>
+                `;
+            });
+        }
+
+        if (paidOrders.length > 0) {
+            container.innerHTML += `<h4 class="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1 mt-3">Recently Paid History</h4>`;
+            paidOrders.slice(0, 3).forEach(o => {
+                let formattedDetails = o.details ? o.details.replace(/(, )(\d+x)/g, '<br>$2') : 'No details';
+                
+                container.innerHTML += `
+                    <div class="bg-slate-800/40 border border-slate-700/50 p-2 rounded-lg flex justify-between items-center opacity-70 mb-2 gap-2">
+                        <div class="flex-shrink-0 w-24">
+                            <p class="text-[10px] font-bold text-slate-400 truncate">${o.order_id}</p>
+                        </div>
+                        
+                        <div class="flex-grow min-w-0 px-2 border-l border-slate-700/50">
+                            <p class="text-[9px] text-slate-400 leading-tight break-words max-h-10 overflow-y-auto hide-scroll">${formattedDetails}</p>
+                        </div>
+
+                        <div class="flex-shrink-0 text-right">
+                            <span class="text-[10px] font-bold text-slate-500 whitespace-nowrap">₱${Number(o.total).toFixed(2)}</span>
+                        </div>
+                    </div>
+                `;
+            });
+        }
+
+        document.getElementById('daily-customer-total').innerText = totalOwed.toFixed(2);
+        calculateDailySukli();
+    }
+
+    function calculateDailySukli() {
+        const totalText = document.getElementById('daily-customer-total').innerText;
+        const total = parseFloat(totalText) || 0;
+        const cashInput = document.getElementById('daily-customer-cash').value;
+        const cash = parseFloat(cashInput) || 0;
+        
+        let change = cash - total;
+        if (change < 0 || total === 0) change = 0;
+        
+        document.getElementById('daily-customer-change').innerText = change.toFixed(2);
+    }
+
+    async function bulkPayDailyCustomer(newStatus) {
+        if (isProcessingRequest) return;
+        if (!activeDailyOrders || activeDailyOrders.length === 0) return alert("No active orders to update.");
+        
+        const paymentMode = document.getElementById('daily-customer-paymode').value;
+        const pass = sessionStorage.getItem('canteen_admin_pass') || '';
+        const actionName = newStatus === 'Claimed' ? 'PAID' : 'UNPAID';
+        
+        if (!confirm(`Mark ${activeDailyOrders.length} order(s) as ${actionName} for ${selectedDailyCustomer}?`)) return;
+
+        isProcessingRequest = true;
+        showLoading(true);
+        try {
+            for (let ord of activeDailyOrders) {
+                await supaClient.rpc('admin_update_status', { 
+                    p_admin_pass: pass, 
+                    p_order_id: ord.order_id, 
+                    p_status: newStatus, 
+                    p_payment: paymentMode 
+                });
+            }
+            alert(`Successfully marked as ${actionName}!`);
+            document.getElementById('daily-customer-cash').value = ''; 
+            calculateDailySukli();
+            await fetchDashboardData(true); 
+            await fetchAllReportsData(true);
+        } catch(e) {
+            console.error(e);
+            alert("Error updating orders.");
+        } finally {
+            showLoading(false);
+            isProcessingRequest = false;
+        }
+    }
+
+    async function fetchAllReportsData(silent = false) {
+        if(!silent) showLoading(true);
+        try {
+            const { data } = await supaClient.from('orders').select('*').order('created_at', { ascending: false }).limit(3000);
+            if(data) { 
+                allReportOrders = data; 
+                
+                let lifetimeTotal = 0;
+                allReportOrders.forEach(ord => {
+                    if (ord.status === 'Claimed') {
+                        lifetimeTotal += Number(ord.total);
+                    }
+                });
+                
+                let lifetimeSalesEl = document.getElementById('lifetime-sales');
+                if(lifetimeSalesEl) {
+                    lifetimeSalesEl.innerText = "₱" + lifetimeTotal.toFixed(2);
+                }
+
+                updateCharts();
+                renderReportTable(); 
+                renderReservedTable(); 
+                renderUnpaidTable(); 
+                renderWalkinsTable(); 
+                renderCancelledTable(); 
+                renderPreorderTable(); 
+                if(allEmployees.length > 0) renderCustomersTable(); 
+
+                if (allProducts.length > 0) {
+                    renderMenuTable();
+                    renderAdminPos();
+                }
+                
+                // Auto-refresh the customer side card if a name is selected
+                if (selectedDailyCustomer) renderCustomerTab(selectedDailyCustomer);
+            }
+        } catch(e) {} finally { if(!silent) showLoading(false); }
+    }
+    
+    function updateCharts() {
+        if(!allReportOrders || allReportOrders.length === 0) return;
+
+        const dailyData = {};
+        
+        allReportOrders.forEach(ord => {
+            let d = new Date(ord.created_at);
+            if (d.getHours() < 15 || (d.getHours() === 15 && d.getMinutes() < 30)) {
+                d.setDate(d.getDate() - 1);
+            }
+            
+            let year = d.getFullYear();
+            let month = String(d.getMonth() + 1).padStart(2, '0');
+            let day = String(d.getDate()).padStart(2, '0');
+            let dateStr = `${year}-${month}-${day}`;
+            
+            if(!dailyData[dateStr]) dailyData[dateStr] = { sales: 0, customers: new Set() };
+            
+            if (ord.status === 'Claimed') dailyData[dateStr].sales += Number(ord.total);
+            
+            let custId = ord.employee_id;
+            if (ord.employee_id === 'WALK-IN') {
+                let existingEmp = allEmployees.find(e => e.name === ord.name);
+                custId = existingEmp ? existingEmp.employee_id : ord.name;
+            }
+            if (custId !== 'Walk-In Customer' && custId !== '') dailyData[dateStr].customers.add(custId);
+        });
+
+        const sortedDates = Object.keys(dailyData).sort();
+        const recentDates = sortedDates.slice(-14);
+
+        const labels = recentDates.map(d => {
+            let obj = new Date(d);
+            return obj.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+        });
+        const salesData = recentDates.map(d => dailyData[d].sales);
+        const customersData = recentDates.map(d => dailyData[d].customers.size);
+
+        Chart.defaults.color = '#94a3b8'; 
+        Chart.defaults.borderColor = '#334155'; 
+
+        const ctxSales = document.getElementById('salesChart');
+        if(salesChartInstance) salesChartInstance.destroy();
+        salesChartInstance = new Chart(ctxSales, {
+            type: 'bar',
+            data: { 
+                labels: labels, 
+                datasets: [{ label: 'Total Sales (₱)', data: salesData, backgroundColor: '#10b981', borderRadius: 4 }] 
+            },
+            options: { 
+                responsive: true, maintainAspectRatio: false, 
+                plugins: { legend: { display: false } },
+                scales: { y: { beginAtZero: true } } 
+            }
+        });
+
+        const ctxCust = document.getElementById('customersChart');
+        if(customersChartInstance) customersChartInstance.destroy();
+        customersChartInstance = new Chart(ctxCust, {
+            type: 'line',
+            data: { 
+                labels: labels, 
+                datasets: [{ label: 'Unique Customers', data: customersData, borderColor: '#a855f7', backgroundColor: '#a855f7', borderWidth: 3, tension: 0.3 }] 
+            },
+            options: { 
+                responsive: true, maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } } 
+            }
+        });
+    }
+
+    function renderCustomersTable() {
+        const tbody = document.getElementById('customers-table-body');
+        // We don't need tbody.innerHTML = '' here anymore because we overwrite it at the end!
+
+        const customerMap = {};
+        allEmployees.forEach(emp => {
+            customerMap[emp.employee_id] = { name: emp.name, pin: emp.pin, totalOrders: 0, totalSpent: 0 };
+        });
+
+        allReportOrders.forEach(ord => {
+            if (ord.employee_id === 'WALK-IN' && (ord.name === 'Walk-In Customer' || !ord.name)) return; 
+
+            let key = ord.employee_id;
+
+            if (ord.employee_id === 'WALK-IN') {
+                let existingEmp = allEmployees.find(e => e.name === ord.name);
+                if (existingEmp) {
+                    key = existingEmp.employee_id; 
+                } else {
+                    key = 'POS-' + ord.name; 
+                }
+            }
+
+            if (!customerMap[key]) {
+                customerMap[key] = { name: ord.name, pin: 'N/A', totalOrders: 0, totalSpent: 0 };
+            }
+            
+            customerMap[key].totalOrders++;
+            if (ord.status === 'Claimed') {
+                customerMap[key].totalSpent += Number(ord.total);
+            }
+        });
+
+        let customersArr = Object.keys(customerMap).map(id => ({ id, ...customerMap[id] }));
+
+        if (state.customers.search) {
+            const term = state.customers.search.toLowerCase(); 
+            customersArr = customersArr.filter(c => 
+                c.name.toLowerCase().includes(term) || 
+                c.id.toLowerCase().includes(term) ||
+                (c.pin && c.pin.includes(term))
+            );
+        }
+
+        customersArr.sort((a, b) => b.totalSpent - a.totalSpent);
+
+        const startIndex = renderPaginationControls(customersArr.length, 'customers', 'customers-pagination');
+        const paginated = customersArr.slice(startIndex, startIndex + itemsPerPage);
+
+        if(paginated.length === 0) { 
+            tbody.innerHTML = `<tr><td colspan="5" class="text-center py-10 text-slate-500 font-medium">No customers found.</td></tr>`; 
+            return; 
+        }
+
+        // 🚀 1. CREATE THE VARIABLE HERE
+        let finalHTML = '';
+
+        paginated.forEach(c => {
+            let displayId = c.id.startsWith('POS-') 
+                ? '<span class="bg-indigo-500/20 text-indigo-400 px-2 py-1 rounded text-[10px] font-bold">POS Walk-in</span>' 
+                : c.id;
+
+            // We use .replace to safely escape names like "O'Connor" so they don't break the JS onclick
+            let safeName = c.name.replace(/'/g, "\\'");
+            let safeId = c.id.replace(/'/g, "\\'");
+
+            finalHTML += `
+                <tr class="border-b border-slate-700 hover:bg-slate-700/50 transition">
+                    <td class="px-4 py-3 text-sm text-slate-300">${displayId}</td>
+                    <td class="px-4 py-3 font-bold text-white">${c.name}</td>
+                    <td class="px-4 py-3 text-sm font-black tracking-widest text-amber-400">${c.pin}</td>
+                    <td class="px-4 py-3 text-sm">
+                        <button onclick="openCustomerOrdersModal('${safeId}', '${safeName}')" class="text-emerald-400 hover:text-emerald-300 font-bold underline decoration-emerald-500/30 underline-offset-4 transition flex items-center gap-1.5">
+                            <i class="fa-solid fa-receipt"></i> ${c.totalOrders} Orders
+                        </button>
+                    </td>
+                    <td class="px-4 py-3 text-emerald-400 font-black">₱${c.totalSpent.toFixed(2)}</td>
+                </tr>
+            `;
+        });
+        
+        // 🚀 2. PASTE IT TO THE SCREEN HERE
+        tbody.innerHTML = finalHTML;
+    }
+
+    function openCustomerOrdersModal(customerId, customerName) {
+        document.getElementById('customer-orders-name').innerText = customerName;
+        const container = document.getElementById('customer-orders-list');
+        container.innerHTML = '<div class="text-center py-10"><div class="loader ease-linear rounded-full border-4 border-slate-600 h-8 w-8 mx-auto"></div></div>';
+        
+        document.getElementById('customer-orders-modal').classList.remove('hidden');
+
+        // Filter the master report list to find this specific customer's orders
+        let customerOrders = allReportOrders.filter(ord => {
+            let key = ord.employee_id;
+            if (ord.employee_id === 'WALK-IN') {
+                let existingEmp = allEmployees.find(e => e.name === ord.name);
+                key = existingEmp ? existingEmp.employee_id : 'POS-' + ord.name;
+            }
+            return key === customerId;
+        });
+
+        if (customerOrders.length === 0) {
+            container.innerHTML = '<p class="text-center text-slate-500 py-10">No order history found.</p>';
+            return;
+        }
+
+        // Build the HTML list extremely fast using our string-builder trick
+        let finalHTML = '';
+        customerOrders.forEach(o => {
+            let date = new Date(o.created_at).toLocaleDateString();
+            let time = new Date(o.created_at).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+            
+            let statusColor = 'text-emerald-400';
+            if (o.status === 'Pending') statusColor = 'text-amber-400';
+            if (o.status === 'Reserved' || o.status === 'Pre-Order') statusColor = 'text-blue-400';
+            if (o.status === 'Claimed - Not Yet Paid') statusColor = 'text-red-400';
+            if (o.status === 'Cancelled') statusColor = 'text-slate-500 line-through';
+
+            let formattedDetails = o.details ? o.details.replace(/(, )(\d+x)/g, '<br><span class="text-[10px] text-slate-600 border-t border-slate-700/50 w-full block mt-1 pt-1"></span>$2') : 'No details';
+
+            finalHTML += `
+                <div class="bg-slate-700/30 border border-slate-600 p-3 rounded-lg flex justify-between items-center shadow-sm mb-3 gap-3 hover:border-slate-500 transition">
+                    <div class="flex-shrink-0 w-24 sm:w-32">
+                        <p class="text-xs font-bold text-white">${o.order_id}</p>
+                        <p class="text-[10px] text-slate-400 mt-0.5">${date} <br class="block sm:hidden">${time}</p>
+                        <p class="text-[10px] ${statusColor} font-bold mt-1 uppercase tracking-wider">${o.status}</p>
+                    </div>
+                    <div class="flex-grow min-w-0 px-3 border-l border-slate-600">
+                        <p class="text-xs text-slate-300 leading-relaxed break-words font-medium">${formattedDetails}</p>
+                    </div>
+                    <div class="flex-shrink-0 text-right">
+                        <span class="text-sm sm:text-base font-black ${o.status === 'Cancelled' ? 'text-slate-500 line-through' : 'text-emerald-400'} whitespace-nowrap">₱${Number(o.total).toFixed(2)}</span>
+                        <p class="text-[9px] text-slate-500 font-bold uppercase mt-1">${o.payment || 'N/A'}</p>
+                    </div>
+                </div>
+            `;
+        });
+        
+        container.innerHTML = finalHTML;
+    }
+
+    function closeCustomerOrdersModal() {
+        document.getElementById('customer-orders-modal').classList.add('hidden');
+    }
+
+    function renderReportTable() {
+        const tbody = document.getElementById('reports-table-body'); 
+        
+        const checkedDays = Array.from(document.querySelectorAll('#report-filters input:checked')).map(cb => Number(cb.value));
+        const searchTerm = (document.getElementById('report-search')?.value || '').toLowerCase(); 
+
+        let filteredOrders = allReportOrders.filter(ord => {
+            let d = new Date(ord.created_at);
+            if (d.getHours() < 15 || (d.getHours() === 15 && d.getMinutes() < 30)) {
+                d.setDate(d.getDate() - 1); 
+            }
+            let dayOfWeek = d.getDay();
+            if (dayOfWeek === 0) dayOfWeek = 7; 
+            
+            let matchesDay = checkedDays.includes(dayOfWeek);
+            
+            let matchesSearch = true;
+            if (searchTerm) {
+                matchesSearch = (ord.name && ord.name.toLowerCase().includes(searchTerm)) || 
+                                (ord.order_id && String(ord.order_id).toLowerCase().includes(searchTerm)) ||
+                                (ord.details && ord.details.toLowerCase().includes(searchTerm));
+            }
+            
+            return matchesDay && matchesSearch;
+        });
+
+        if (filteredOrders.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="7" class="text-center py-10 text-slate-500 font-medium">No records match your filters.</td></tr>`;
+            return;
+        }
+
+        // 🚀 Pagination applied safely now!
+        const startIndex = renderPaginationControls(filteredOrders.length, 'reports', 'reports-pagination');
+        const paginated = filteredOrders.slice(startIndex, startIndex + itemsPerPage);
+
+        // 🚀 Lightning-fast string builder
+        let finalHTML = '';
+
+        paginated.forEach(ord => {
+            let date = new Date(ord.created_at).toLocaleDateString(); let time = new Date(ord.created_at).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+            let isPending = ord.status === 'Pending'; let isReserved = ord.status === 'Reserved'; let isUnpaid = ord.status === 'Claimed - Not Yet Paid'; let isCancelled = ord.status === 'Cancelled';
+            
+            let statusColor = 'bg-emerald-500/20 text-emerald-400';
+            if(isPending) statusColor = 'bg-amber-500/20 text-amber-400'; else if(isReserved) statusColor = 'bg-blue-500/20 text-blue-400'; else if(isUnpaid) statusColor = 'bg-red-500/20 text-red-400'; else if(isCancelled) statusColor = 'bg-slate-500/20 text-slate-400';
+            
+            let displayId = ord.employee_id;
+            if (displayId === 'WALK-IN' && ord.name && ord.name !== 'Walk-In Customer') {
+                let existingEmp = allEmployees.find(e => e.name === ord.name);
+                if (existingEmp) displayId = existingEmp.employee_id;
+            }
+
+            // Word-wrap and neat line breaks
+            let formattedDetails = ord.details ? ord.details.replace(/(, )(\d+x)/g, '<br><span class="text-[10px] text-slate-500 border-t border-slate-700 w-full block mt-1 pt-1"></span>$2') : '';
+
+            let paidTimeStr = '';
+            if (ord.status === 'Claimed' && ord.paid_at) {
+                let pTime = new Date(ord.paid_at); 
+                paidTimeStr = `<br><span class="text-[10px] text-emerald-400 font-bold bg-emerald-500/10 px-2 py-0.5 rounded mt-1.5 inline-block"><i class="fa-regular fa-clock mr-1"></i>Paid: ${pTime.toLocaleString([], {month: 'short', day: 'numeric', hour: '2-digit', minute:'2-digit'})}</span>`;
+            }
+
+            finalHTML += `<tr class="border-b border-slate-700 hover:bg-slate-700/50">
+                <td class="px-3 py-3 text-xs">${ord.order_id}</td>
+                <td class="px-3 py-3 text-xs text-slate-300">${date} <br><span class="text-slate-500">${time}</span></td>
+                <td class="px-3 py-3 text-sm font-bold text-white">${ord.name} <br><span class="text-xs font-normal text-slate-400">(${displayId})</span></td>
+                <td class="px-3 py-3 text-xs text-slate-300 whitespace-normal min-w-[250px] font-medium leading-relaxed">${formattedDetails} ${paidTimeStr}</td>
+                <td class="px-3 py-3 text-sm font-bold ${isCancelled ? 'text-slate-400 line-through' : 'text-emerald-400'}">₱${Number(ord.total).toFixed(2)}</td>
+                <td class="px-3 py-3"><span class="text-[10px] font-bold px-2 py-1 rounded ${statusColor}">${ord.status}</span></td>
+                <td class="px-3 py-3 text-xs font-bold text-slate-300">${ord.payment || '-'}</td>
+            </tr>`;
+        });
+        
+        tbody.innerHTML = finalHTML;
+    }
+
+    function renderReservedTable() {
+        const tbody = document.getElementById('reserved-table-body'); tbody.innerHTML = '';
+        let reservedOrders = allReportOrders.filter(o => o.status === 'Reserved');
+        
+        const resBadge = document.getElementById('reserved-badge');
+        if(resBadge) {
+            resBadge.innerText = reservedOrders.length;
+            resBadge.classList.toggle('hidden', reservedOrders.length === 0);
+        }
+
+        if (state.reserved.search) reservedOrders = reservedOrders.filter(ord => 
+            (ord.name && ord.name.toLowerCase().includes(state.reserved.search)) || 
+            (ord.order_id && String(ord.order_id).toLowerCase().includes(state.reserved.search)) ||
+            (ord.details && ord.details.toLowerCase().includes(state.reserved.search))
+        );
+        const startIndex = renderPaginationControls(reservedOrders.length, 'reserved', 'reserved-pagination');
+        const paginated = reservedOrders.slice(startIndex, startIndex + itemsPerPage);
+        if(paginated.length === 0) { tbody.innerHTML = `<tr><td colspan="6" class="text-center py-10 text-slate-500 font-medium">No reserved orders found.</td></tr>`; return; }
+        paginated.forEach(ord => {
+            let date = new Date(ord.created_at).toLocaleDateString(); let time = new Date(ord.created_at).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+let formattedDetails = ord.details ? ord.details.replace(/(, )(\d+x)/g, '<br><span class="text-[10px] text-slate-500 border-t border-slate-700 w-full block mt-1 pt-1"></span>$2') : '';
+            tbody.innerHTML += `<tr class="border-b border-slate-700 hover:bg-slate-700/50"><td class="px-3 py-3 text-xs">${ord.order_id}</td><td class="px-3 py-3 text-xs text-slate-300">${date} <span class="text-slate-500">${time}</span></td><td class="px-3 py-3 text-sm font-bold text-white">${ord.name}</td><td class="px-3 py-3 text-xs text-slate-300 whitespace-normal min-w-[200px] leading-relaxed">${formattedDetails}</td><td class="px-3 py-3 text-sm font-bold text-emerald-400">₱${Number(ord.total).toFixed(2)}</td><td class="px-3 py-3"><div class="flex items-center gap-2"><select id="respay-${ord.order_id}" class="bg-slate-900 border border-slate-600 text-white text-xs rounded focus:ring-emerald-500 px-2 py-1.5 outline-none"><option value="Cash">Cash</option><option value="GCash">GCash</option><option value="BPI">BPI</option></select><button onclick="quickMarkUnpaid('${ord.order_id}', 'respay-${ord.order_id}')" class="bg-red-500 hover:bg-red-600 text-white px-3 py-1.5 rounded font-bold transition shadow-lg shadow-red-500/20 text-xs whitespace-nowrap">Unpaid</button><button onclick="quickMarkPaid('${ord.order_id}', 'respay-${ord.order_id}')" class="bg-emerald-500 hover:bg-emerald-600 text-white px-3 py-1.5 rounded font-bold transition shadow-lg shadow-emerald-500/20 text-xs whitespace-nowrap">Mark Paid</button></div></td></tr>`;
+        });
+    }
+
+    function renderUnpaidTable() {
+        const tbody = document.getElementById('unpaid-table-body'); tbody.innerHTML = '';
+        let unpaidOrders = allReportOrders.filter(o => o.status === 'Claimed - Not Yet Paid');
+        
+        const unpaidBadge = document.getElementById('unpaid-badge');
+        if(unpaidBadge) {
+            unpaidBadge.innerText = unpaidOrders.length;
+            unpaidBadge.classList.toggle('hidden', unpaidOrders.length === 0);
+        }
+
+        if (state.unpaid.search) unpaidOrders = unpaidOrders.filter(ord => 
+            (ord.name && ord.name.toLowerCase().includes(state.unpaid.search)) || 
+            (ord.order_id && String(ord.order_id).toLowerCase().includes(state.unpaid.search)) ||
+            (ord.details && ord.details.toLowerCase().includes(state.unpaid.search))
+        );
+        const startIndex = renderPaginationControls(unpaidOrders.length, 'unpaid', 'unpaid-pagination');
+        const paginated = unpaidOrders.slice(startIndex, startIndex + itemsPerPage);
+        if(paginated.length === 0) { tbody.innerHTML = `<tr><td colspan="6" class="text-center py-10 text-slate-500 font-medium">No debts found.</td></tr>`; return; }
+        paginated.forEach(ord => {
+            let date = new Date(ord.created_at).toLocaleDateString(); let time = new Date(ord.created_at).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+let formattedDetails = ord.details ? ord.details.replace(/(, )(\d+x)/g, '<br><span class="text-[10px] text-slate-500 border-t border-slate-700 w-full block mt-1 pt-1"></span>$2') : '';
+            tbody.innerHTML += `<tr class="border-b border-slate-700 hover:bg-slate-700/50"><td class="px-3 py-3 text-xs">${ord.order_id}</td><td class="px-3 py-3 text-xs text-slate-300">${date} <span class="text-slate-500">${time}</span></td><td class="px-3 py-3 text-sm font-bold text-white">${ord.name}</td><td class="px-3 py-3 text-xs text-slate-300 whitespace-normal min-w-[200px] leading-relaxed">${formattedDetails}</td><td class="px-3 py-3 text-sm font-black text-red-400">₱${Number(ord.total).toFixed(2)}</td><td class="px-3 py-3"><div class="flex items-center gap-2"><select id="quickpay-${ord.order_id}" class="bg-slate-900 border border-slate-600 text-white text-xs rounded focus:ring-emerald-500 px-2 py-1.5 outline-none"><option value="Cash">Cash</option><option value="GCash">GCash</option><option value="BPI">BPI</option></select><button onclick="quickMarkPaid('${ord.order_id}', 'quickpay-${ord.order_id}')" class="bg-emerald-500 hover:bg-emerald-600 text-white px-3 py-1.5 rounded font-bold transition shadow-lg shadow-emerald-500/20 text-xs whitespace-nowrap">Mark Paid</button></div></td></tr>`;
+        });
+    }
+
+    function renderWalkinsTable() {
+        const tbody = document.getElementById('walkins-table-body'); tbody.innerHTML = '';
+        let walkins = allReportOrders.filter(o => {
+            if (o.employee_id !== 'WALK-IN') return false;
+            let existingEmp = allEmployees.find(e => e.name === o.name);
+            return !existingEmp; 
+        });
+        if (state.walkins.search) walkins = walkins.filter(ord => (ord.name && ord.name.toLowerCase().includes(state.walkins.search)) || (ord.details && ord.details.toLowerCase().includes(state.walkins.search)));
+        const startIndex = renderPaginationControls(walkins.length, 'walkins', 'walkins-pagination');
+        const paginated = walkins.slice(startIndex, startIndex + itemsPerPage);
+        if(paginated.length === 0) { tbody.innerHTML = `<tr><td colspan="6" class="text-center py-10 text-slate-500 font-medium">No walk-ins found.</td></tr>`; return; }
+        paginated.forEach(ord => {
+            let date = new Date(ord.created_at).toLocaleDateString(); let time = new Date(ord.created_at).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+            let isUnpaid = ord.status === 'Claimed - Not Yet Paid'; let isCancelled = ord.status === 'Cancelled';
+            let statusColor = 'bg-emerald-500/20 text-emerald-400'; if (isUnpaid) statusColor = 'bg-red-500/20 text-red-400'; else if (isCancelled) statusColor = 'bg-slate-500/20 text-slate-400';
+            tbody.innerHTML += `<tr class="border-b border-slate-700 hover:bg-slate-700/50"><td class="px-3 py-3 text-xs">${ord.order_id}</td><td class="px-3 py-3 text-xs text-slate-300">${date} <span class="text-slate-500">${time}</span></td><td class="px-3 py-3 text-sm font-bold text-white">${ord.name}</td><td class="px-3 py-3 text-xs text-slate-300 truncate max-w-[200px]">${ord.details}</td><td class="px-3 py-3 text-sm font-bold ${isCancelled ? 'text-slate-400 line-through' : 'text-emerald-400'}">₱${Number(ord.total).toFixed(2)}</td><td class="px-3 py-3"><span class="text-[10px] font-bold px-2 py-1 rounded ${statusColor}">${ord.status}</span></td></tr>`;
+        });
+    }
+
+    function renderCancelledTable() {
+        const tbody = document.getElementById('cancelled-table-body'); tbody.innerHTML = '';
+        let cancelledOrders = allReportOrders.filter(o => o.status === 'Cancelled');
+        if (state.cancelled.search) cancelledOrders = cancelledOrders.filter(ord => (ord.name && ord.name.toLowerCase().includes(state.cancelled.search)) || (ord.order_id && String(ord.order_id).toLowerCase().includes(state.cancelled.search)) || (ord.details && ord.details.toLowerCase().includes(state.cancelled.search)));
+        const startIndex = renderPaginationControls(cancelledOrders.length, 'cancelled', 'cancelled-pagination');
+        const paginated = cancelledOrders.slice(startIndex, startIndex + itemsPerPage);
+        if(paginated.length === 0) { tbody.innerHTML = `<tr><td colspan="5" class="text-center py-10 text-slate-500 font-medium">No cancelled orders found.</td></tr>`; return; }
+        paginated.forEach(ord => {
+            let date = new Date(ord.created_at).toLocaleDateString(); let time = new Date(ord.created_at).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+            tbody.innerHTML += `<tr class="border-b border-slate-700 hover:bg-slate-700/50"><td class="px-3 py-3 text-xs">${ord.order_id}</td><td class="px-3 py-3 text-xs text-slate-300">${date} <span class="text-slate-500">${time}</span></td><td class="px-3 py-3 text-sm font-bold text-white">${ord.name} <span class="text-xs font-normal text-slate-400">(${ord.employee_id})</span></td><td class="px-3 py-3 text-xs text-slate-300 truncate max-w-[250px]">${ord.details}</td><td class="px-3 py-3 text-sm font-bold text-slate-400 line-through">₱${Number(ord.total).toFixed(2)}</td></tr>`;
+        });
+    }
+
+    async function quickMarkPaid(orderId, selectElementId) {
+        if(isProcessingRequest) return;
+        isProcessingRequest = true;
+        const paymentMode = document.getElementById(selectElementId).value; const pass = sessionStorage.getItem('canteen_admin_pass') || '';
+        showLoading(true); 
+        try { 
+            await supaClient.rpc('admin_update_status', { p_admin_pass: pass, p_order_id: orderId, p_status: 'Claimed', p_payment: paymentMode }); 
+            await fetchDashboardData(true); await fetchAllReportsData(true);
+        } catch (e) {} 
+        finally { showLoading(false); isProcessingRequest = false; }
+    }
+    
+    async function quickMarkUnpaid(orderId, selectElementId) {
+        if(isProcessingRequest) return;
+        isProcessingRequest = true;
+        const paymentMode = document.getElementById(selectElementId).value; const pass = sessionStorage.getItem('canteen_admin_pass') || '';
+        showLoading(true); 
+        try { 
+            await supaClient.rpc('admin_update_status', { p_admin_pass: pass, p_order_id: orderId, p_status: 'Claimed - Not Yet Paid', p_payment: paymentMode }); 
+            await fetchDashboardData(true); await fetchAllReportsData(true);
+        } catch (e) {} 
+        finally { showLoading(false); isProcessingRequest = false; }
+    }
+
+    function exportCSV() {
+        if(allReportOrders.length === 0) return alert("No data to export");
+
+        const checkedDays = Array.from(document.querySelectorAll('#report-filters input:checked')).map(cb => Number(cb.value));
+        const searchTerm = (document.getElementById('report-search')?.value || '').toLowerCase(); // Grabs search text
+
+        let ordersToExport = allReportOrders.filter(ord => {
+            let d = new Date(ord.created_at);
+            if (d.getHours() < 15 || (d.getHours() === 15 && d.getMinutes() < 30)) {
+                d.setDate(d.getDate() - 1); 
+            }
+            let dayOfWeek = d.getDay();
+            if (dayOfWeek === 0) dayOfWeek = 7; 
+            
+            let matchesDay = checkedDays.includes(dayOfWeek);
+            
+            // Check if it matches the search bar
+            let matchesSearch = true;
+            if (searchTerm) {
+                matchesSearch = (ord.name && ord.name.toLowerCase().includes(searchTerm)) || 
+                                (ord.order_id && String(ord.order_id).toLowerCase().includes(searchTerm)) ||
+                                (ord.details && ord.details.toLowerCase().includes(searchTerm));
+            }
+            
+            return matchesDay && matchesSearch;
+        });
+
+        if(ordersToExport.length === 0) return alert("No data matches the current filters.");
+
+        // NEW: Added "Paid Date/Time" to the spreadsheet header
+        let csvContent = "data:text/csv;charset=utf-8,Order ID,Date,Time,Customer Name,Employee ID,Order Details,Total (₱),Status,Payment Mode,Paid Date/Time\n";
+        
+        ordersToExport.forEach(ord => {
+            let date = new Date(ord.created_at).toLocaleDateString(); 
+            let time = new Date(ord.created_at).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+            
+            let safeName = `"${ord.name || ''}"`; 
+            let safeDetails = `"${ord.details || ''}"`;
+            
+            // --- NEW: Fetch Paid Timestamp from Database for the CSV ---
+            let paidStamp = '';
+            if (ord.status === 'Claimed' && ord.paid_at) {
+                let pTime = new Date(ord.paid_at);
+                paidStamp = `"${pTime.toLocaleString([], {month: 'short', day: 'numeric', hour: '2-digit', minute:'2-digit'})}"`;
+            }
+            
+            csvContent += `${ord.order_id},${date},${time},${safeName},${ord.employee_id},${safeDetails},${ord.total},${ord.status},${ord.payment || 'N/A'},${paidStamp}\n`;
+        });
+        
+        const encodedUri = encodeURI(csvContent); 
+        const link = document.createElement("a"); 
+        link.setAttribute("href", encodedUri); 
+        link.setAttribute("download", `Canteen_Filtered_Report_${new Date().toLocaleDateString()}.csv`); 
+        document.body.appendChild(link); 
+        link.click(); 
+        document.body.removeChild(link);
+    }
+
+    function exportMenuToExcel() {
+        if(allProducts.length === 0) return alert("No products to export!");
+
+        let searchTerm = (document.getElementById('menuSearch')?.value || '').toLowerCase();
+        let dayFilter = document.getElementById('menuDayFilter')?.value || 'all';
+
+        let filteredProducts = allProducts.filter(p => {
+            let matchSearch = p.name.toLowerCase().includes(searchTerm);
+            let matchDay = dayFilter === 'all' || String(p.day) === dayFilter;
+            return matchSearch && matchDay;
+        });
+
+        if(filteredProducts.length === 0) return alert("No products match the current filters.");
+
+        const exportData = filteredProducts.map(p => ({
+            "Name": p.name,
+            "Price": Number(p.price) || 0,
+            "Day": p.day,
+            "Live Stock": Math.abs(p.qty) || 0,
+            "Total Stock": p.total_qty !== undefined && p.total_qty !== null ? p.total_qty : Math.abs(p.qty),
+            "Image": p.image || "",
+            "Pre-Order": p.is_preorder ? "TRUE" : "FALSE",
+            "Target Day": p.preorder_day || ""
+        }));
+
+        const worksheet = XLSX.utils.json_to_sheet(exportData);
+        const workbook = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(workbook, worksheet, "Menu Export");
+        
+        XLSX.writeFile(workbook, `Menu_Export_${new Date().toISOString().split('T')[0]}.xlsx`);
+    }
+function validateAdminCart() {
+        let cartChanged = false;
+        
+        adminCart = adminCart.filter(cartItem => {
+            let dbItem = allProducts.find(p => String(p.id) === String(cartItem.id));
+            if (!dbItem) return false; // Remove if item was deleted from DB
+            
+            if (dbItem.is_preorder) {
+                let stats = getPreorderStats(dbItem.id);
+                if (cartItem.qty > stats.remaining) {
+                    cartItem.qty = stats.remaining;
+                    cartChanged = true;
+                }
+            } else {
+                if (cartItem.qty > dbItem.qty) {
+                    cartItem.qty = dbItem.qty;
+                    cartChanged = true;
+                }
+            }
+            return cartItem.qty > 0; // Remove item if qty drops to 0
+        });
+
+        if (cartChanged) {
+            renderAdminCart();
+            renderAdminPos();
+        }
+    }
+    async function fetchMenuData(silent = false) {
+        if(!silent) showLoading(true);
+        try {
+            const { data: menu } = await supaClient.from('menu').select('*');
+            if (menu) { 
+                allProducts = menu; 
+                validateAdminCart(); // NEW: Instantly checks admin cart against new stock
+                renderMenuTable(); 
+                renderAdminPos(); 
+            } 
+        } catch(e) {} finally { if(!silent) showLoading(false); }
+    }
+
+    function renderMenuTable() {
+        const tbody = document.getElementById('menu-table-body'); tbody.innerHTML = '';
+        
+        let searchTerm = (document.getElementById('menuSearch')?.value || '').toLowerCase();
+        let dayFilter = document.getElementById('menuDayFilter')?.value || 'all';
+
+        let filteredProducts = allProducts.filter(p => {
+            let matchSearch = p.name.toLowerCase().includes(searchTerm);
+            let matchDay = dayFilter === 'all' || String(p.day) === dayFilter;
+            return matchSearch && matchDay;
+        });
+
+        let sortedProducts = [...filteredProducts].sort((a, b) => { 
+            if (Number(a.day) === Number(b.day)) return a.name.localeCompare(b.name); 
+            return Number(a.day) - Number(b.day); 
+        });
+
+        if(sortedProducts.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="7" class="text-center py-10 text-slate-500 font-medium">No items found.</td></tr>`;
+            return;
+        }
+
+        sortedProducts.forEach(prod => {
+            const days = ["", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+            const targetDayName = prod.preorder_day ? days[prod.preorder_day] : '';
+            const preorderBadge = prod.is_preorder ? `<span class="ml-2 bg-purple-500/20 text-purple-400 text-[10px] px-1.5 py-0.5 rounded font-bold uppercase tracking-wider">Pre-Order: ${targetDayName}</span>` : '';
+            
+            let stockDisplay = '';
+            if (prod.is_preorder) {
+                let stats = getPreorderStats(prod.id);
+                let now = new Date();
+                if (now.getHours() < 15 || (now.getHours() === 15 && now.getMinutes() < 30)) { now.setDate(now.getDate() - 1); }
+                let shiftDay = now.getDay(); if (shiftDay === 0) shiftDay = 7;
+                
+                if (Number(prod.preorder_day) === shiftDay) {
+                    stockDisplay = `<span class="${stats.remaining <= 0 ? 'text-red-400 font-bold' : 'text-purple-400 font-bold'}">${stats.remaining} Left</span>`;
+                } else {
+                    stockDisplay = `<span class="text-purple-400 font-bold">${stats.totalOrdered} Ordered</span>`;
+                }
+            } else {
+                stockDisplay = `<span class="${prod.qty <= 0 ? 'text-red-400 font-bold' : 'text-slate-300'}">${prod.qty} left</span>`;
+            }
+
+            // Fallback: If total_qty is null (like on old items), show their live qty as total
+            let totalStockDisplay = prod.total_qty !== undefined && prod.total_qty !== null ? prod.total_qty : (prod.qty || 0);
+
+            tbody.innerHTML += `<tr class="border-b border-slate-700 hover:bg-slate-700/50 transition">
+                <td class="px-4 py-3 text-sm">${prod.id}</td>
+                <td class="px-4 py-3 font-bold text-white">${prod.name} ${preorderBadge}</td>
+                <td class="px-4 py-3 text-emerald-400">₱${Number(prod.price).toFixed(2)}</td>
+                <td class="px-4 py-3 text-slate-300 text-sm font-bold">${days[prod.day]}</td>
+                <td class="px-4 py-3">${stockDisplay}</td>
+                <td class="px-4 py-3 text-indigo-400 font-bold">${totalStockDisplay}</td>
+                <td class="px-4 py-3 text-right">
+                    <div class="flex justify-end gap-3">
+                        <button onclick="editProduct('${prod.id}')" class="text-blue-400 hover:text-blue-300 text-sm font-bold" title="Edit Item"><i class="fa-solid fa-pen-to-square"></i></button>
+                        <button onclick="deleteProduct('${prod.id}')" class="text-red-400 hover:text-red-300 text-sm font-bold" title="Delete Item"><i class="fa-solid fa-trash-can"></i></button>
+                    </div>
+                </td>
+            </tr>`;
+        });
+    }
+
+    function editProduct(id) {
+        const prod = allProducts.find(p => String(p.id) === String(id)); if(!prod) return;
+        editingProductId = id; 
+        document.getElementById('prodName').value = prod.name; 
+        document.getElementById('prodPrice').value = prod.price; 
+        document.getElementById('prodDay').value = prod.day; 
+        document.getElementById('prodQty').value = Math.abs(prod.qty); 
+        
+        // NEW: Populate Total Qty field
+        document.getElementById('prodTotalQty').value = prod.total_qty !== undefined && prod.total_qty !== null ? prod.total_qty : Math.abs(prod.qty);
+        
+        document.getElementById('prodImg').value = prod.image || '';
+        document.getElementById('prodPreorder').checked = prod.is_preorder || false; 
+        document.getElementById('prodPreorderDay').value = prod.preorder_day || ''; 
+        togglePreorderDay();
+        document.getElementById('form-title').innerHTML = `<i class="fa-solid fa-pen text-blue-400 mr-2"></i>Edit Product (${id})`;
+        document.getElementById('form-btn').innerText = "Update Product"; document.getElementById('form-btn').classList.replace('bg-slate-600', 'bg-blue-600'); document.getElementById('cancel-edit-btn').classList.remove('hidden');
+    }
+
+    async function submitProduct(e) {
+        e.preventDefault(); 
+        if (isProcessingRequest) return;
+        
+        isProcessingRequest = true;
+        showLoading(true);
+        const pass = sessionStorage.getItem('canteen_admin_pass') || '';
+        const pName = document.getElementById('prodName').value; 
+        const pPrice = document.getElementById('prodPrice').value; 
+        const pDay = document.getElementById('prodDay').value; 
+        const pQty = document.getElementById('prodQty').value; 
+        
+        // NEW: Grab Total Qty value
+        const pTotalQty = document.getElementById('prodTotalQty').value;
+        
+        const pImg = document.getElementById('prodImg').value;
+        const pPreorder = document.getElementById('prodPreorder').checked; 
+        const pPreorderDay = document.getElementById('prodPreorderDay').value || null; 
+        const isUpdate = editingProductId !== null; 
+        const targetId = isUpdate ? editingProductId : 'PRD-' + Math.floor(1000 + Math.random() * 9000);
+        try {
+            // NEW: Push p_total_qty to the backend
+            const { error } = await supaClient.rpc('admin_upsert_product', { 
+                p_admin_pass: pass, p_id: targetId, p_name: pName, p_price: pPrice, 
+                p_day: pDay, p_qty: pQty, p_image: pImg, p_is_update: isUpdate, 
+                p_is_preorder: pPreorder,
+                p_preorder_day: pPreorderDay ? Number(pPreorderDay) : null,
+                p_total_qty: Number(pTotalQty)
+            });
+            if (error) throw error; alert("Success!"); resetForm(); fetchMenuData(true);
+        } catch(err) { alert("Error saving product. Unauthorized."); } 
+        finally { showLoading(false); isProcessingRequest = false; }
+    }
+
+    function exportMenuToExcel() {
+        if(allProducts.length === 0) return alert("No products to export!");
+
+        let searchTerm = (document.getElementById('menuSearch')?.value || '').toLowerCase();
+        let dayFilter = document.getElementById('menuDayFilter')?.value || 'all';
+
+        let filteredProducts = allProducts.filter(p => {
+            let matchSearch = p.name.toLowerCase().includes(searchTerm);
+            let matchDay = dayFilter === 'all' || String(p.day) === dayFilter;
+            return matchSearch && matchDay;
+        });
+
+        if(filteredProducts.length === 0) return alert("No products match the current filters.");
+
+        // NEW: Added Total Stock to Excel Export
+        const exportData = filteredProducts.map(p => ({
+            "Name": p.name,
+            "Price": Number(p.price) || 0,
+            "Day": p.day,
+            "Live Stock": Math.abs(p.qty) || 0,
+            "Total Stock": p.total_qty !== null ? p.total_qty : Math.abs(p.qty),
+            "Image": p.image || "",
+            "Pre-Order": p.is_preorder ? "TRUE" : "FALSE",
+            "Target Day": p.preorder_day || ""
+        }));
+
+        const worksheet = XLSX.utils.json_to_sheet(exportData);
+        const workbook = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(workbook, worksheet, "Menu Export");
+        
+        XLSX.writeFile(workbook, `Menu_Export_${new Date().toISOString().split('T')[0]}.xlsx`);
+    }
+
+    async function deleteProduct(productId) {
+        if(isProcessingRequest) return;
+        if(!confirm("Are you sure you want to delete this product? This action cannot be undone.")) return;
+        
+        isProcessingRequest = true;
+        const pass = sessionStorage.getItem('canteen_admin_pass') || '';
+        showLoading(true);
+        
+        try {
+            let deleteSuccess = false;
+
+            const { error: rpcError } = await supaClient.rpc('admin_delete_product', { 
+                p_admin_pass: pass, 
+                p_id: productId 
+            });
+
+            if (!rpcError) {
+                deleteSuccess = true;
+            } else {
+                console.warn("RPC failed or missing, trying direct delete...", rpcError);
+                
+                const { data, error: directError } = await supaClient.from('menu').delete().eq('id', productId).select();
+                
+                if (directError) throw directError;
+                if (!data || data.length === 0) {
+                    throw new Error("Database blocked the deletion. You may need to adjust your Supabase 'Delete' policies for the menu table.");
+                }
+                
+                deleteSuccess = true;
+            }
+
+            if (deleteSuccess) {
+                alert("Product successfully deleted from database!");
+                await fetchMenuData(true); 
+            }
+            
+        } catch (e) {
+            console.error("Delete Error:", e);
+            alert("Could not delete item: " + (e.message || "Ensure no active orders are tied to this product."));
+        } finally {
+            showLoading(false);
+            isProcessingRequest = false;
+        }
+    }
+
+    async function handleExcelUpload(e) {
+        const file = e.target.files[0];
+        if (!file) return;
+        
+        const reader = new FileReader();
+        reader.onload = async function(event) {
+            const data = new Uint8Array(event.target.result);
+            const workbook = XLSX.read(data, {type: 'array'});
+            const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+            const jsonData = XLSX.utils.sheet_to_json(firstSheet);
+            
+            if(jsonData.length === 0) return alert("Excel file is empty or formatted incorrectly!");
+            if(!confirm(`Found ${jsonData.length} items to process. Proceed?`)) { 
+                e.target.value = ''; 
+                return; 
+            }
+            
+            if (isProcessingRequest) return;
+            isProcessingRequest = true;
+            showLoading(true);
+            const pass = sessionStorage.getItem('canteen_admin_pass') || '';
+            let addedCount = 0;
+            let updatedCount = 0;
+            
+            for(let row of jsonData) {
+                let pName = row['Name'] || row['name'];
+                let pPrice = row['Price'] || row['price'] || 0;
+                let pDay = row['Day'] || row['day'] || row['Brand'] || 1; 
+                
+                // Read Live Stock
+                let pQty = row['Live Stock'] || row['live stock'] || row['Stock'] || row['stock'] || row['Qty'] || row['qty'] || 0;
+                
+                // Read Total Stock (Fallback to live stock if left blank)
+                let rawTotal = row['Total Stock'] || row['total stock'] || row['Total Qty'] || row['total qty'];
+                let pTotalQty = (rawTotal !== undefined && rawTotal !== '') ? Number(rawTotal) : Number(pQty);
+
+                let pImg = row['Image'] || row['image'] || row['Image URL'] || '';
+                
+                let pPreorder = row['Pre-Order'] || row['Preorder'] || row['preorder'];
+                let isPreorderBool = (pPreorder === true || String(pPreorder).toLowerCase() === 'yes' || pPreorder === 1 || String(pPreorder).toLowerCase() === 'true');
+                
+                let pPreorderDay = row['Target Day'] || row['target day'] || row['Preorder Day'] || null;
+                
+                if(!pName) continue; 
+                
+                let existingItem = allProducts.find(p => 
+                    String(p.name).toLowerCase().trim() === String(pName).toLowerCase().trim() && 
+                    Number(p.day) === Number(pDay)
+                );
+
+                let targetId;
+                let isUpdate;
+
+                if (existingItem) {
+                    targetId = existingItem.id;
+                    isUpdate = true;
+                    if (!pImg) pImg = existingItem.image || ''; 
+                    updatedCount++;
+                } else {
+                    targetId = 'PRD-' + Math.floor(1000 + Math.random() * 9000);
+                    isUpdate = false;
+                    addedCount++;
+                }
+                
+                try {
+                    await supaClient.rpc('admin_upsert_product', { 
+                        p_admin_pass: pass, 
+                        p_id: targetId, 
+                        p_name: pName, 
+                        p_price: pPrice, 
+                        p_day: pDay, 
+                        p_qty: pQty, 
+                        p_image: pImg, 
+                        p_is_update: isUpdate,
+                        p_is_preorder: isPreorderBool,
+                        p_preorder_day: pPreorderDay ? Number(pPreorderDay) : null,
+                        p_total_qty: pTotalQty // Push the new data to the database
+                    });
+                } catch(err) { console.error("Error saving row:", row, err); }
+            }
+            
+            showLoading(false);
+            isProcessingRequest = false;
+            alert(`Bulk upload complete!\n- Added: ${addedCount} new items\n- Updated: ${updatedCount} existing items`);
+            e.target.value = ''; 
+            await fetchMenuData(true); 
+        };
+        reader.readAsArrayBuffer(file);
+    }
+
+    function downloadExcelTemplate() {
+        const templateData = [
+            { 
+                "Name": "Sample Burger", 
+                "Price": 50.00, 
+                "Day": 1, 
+                "Live Stock": 50,
+                "Total Stock": 100, 
+                "Image": "https://placehold.co/400x300",
+                "Pre-Order": "TRUE",
+                "Target Day": 1 
+            },
+            { 
+                "Name": "Sample Fries", 
+                "Price": 35.00, 
+                "Day": 2, 
+                "Live Stock": 50,
+                "Total Stock": 50, 
+                "Image": "",
+                "Pre-Order": "FALSE",
+                "Target Day": "" 
+            }
+        ];
+        
+        const worksheet = XLSX.utils.json_to_sheet(templateData);
+        const workbook = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(workbook, worksheet, "Template");
+        
+        XLSX.writeFile(workbook, "Menu_Upload_Template.xlsx");
+    }
+
+    function togglePreorderDay() {
+        const isChecked = document.getElementById('prodPreorder').checked;
+        const targetDaySelect = document.getElementById('prodPreorderDay');
+        const qtyInput = document.getElementById('prodQty');
+        const totalQtyInput = document.getElementById('prodTotalQty');
+        
+        if(isChecked) {
+            targetDaySelect.classList.remove('hidden');
+            targetDaySelect.required = true;
+            
+            qtyInput.disabled = true;
+            qtyInput.placeholder = "Qty (Auto-calculated)";
+            if(!editingProductId) qtyInput.value = 0; 
+            
+            if(totalQtyInput) {
+                totalQtyInput.disabled = true;
+                totalQtyInput.placeholder = "N/A";
+                if(!editingProductId) totalQtyInput.value = 0;
+            }
+            
+        } else {
+            targetDaySelect.classList.add('hidden');
+            targetDaySelect.required = false;
+            targetDaySelect.value = "";
+            
+            qtyInput.disabled = false;
+            qtyInput.placeholder = "Live Qty";
+            
+            if(totalQtyInput) {
+                totalQtyInput.disabled = false;
+                totalQtyInput.placeholder = "Total Qty";
+            }
+        }
+    }
+    
+    let editingProductId = null;
+    function editProduct(id) {
+        const prod = allProducts.find(p => String(p.id) === String(id)); if(!prod) return;
+        editingProductId = id; 
+        document.getElementById('prodName').value = prod.name; 
+        document.getElementById('prodPrice').value = prod.price; 
+        document.getElementById('prodDay').value = prod.day; 
+        document.getElementById('prodQty').value = Math.abs(prod.qty); 
+        document.getElementById('prodImg').value = prod.image || '';
+        document.getElementById('prodPreorder').checked = prod.is_preorder || false; 
+        document.getElementById('prodPreorderDay').value = prod.preorder_day || ''; 
+        togglePreorderDay();
+        document.getElementById('form-title').innerHTML = `<i class="fa-solid fa-pen text-blue-400 mr-2"></i>Edit Product (${id})`;
+        document.getElementById('form-btn').innerText = "Update Product"; document.getElementById('form-btn').classList.replace('bg-slate-600', 'bg-blue-600'); document.getElementById('cancel-edit-btn').classList.remove('hidden');
+    }
+
+    function resetForm() {
+        editingProductId = null; 
+        document.getElementById('product-form').reset();
+        document.getElementById('prodPreorder').checked = false; 
+        document.getElementById('prodPreorderDay').value = '';
+        togglePreorderDay();
+        document.getElementById('form-title').innerHTML = `<i class="fa-solid fa-burger text-amber-400 mr-2"></i>Add to Menu`;
+        document.getElementById('form-btn').innerText = "Save New Product"; document.getElementById('form-btn').classList.replace('bg-blue-600', 'bg-slate-600'); document.getElementById('cancel-edit-btn').classList.add('hidden');
+    }
+
+    async function submitProduct(e) {
+        e.preventDefault(); 
+        if (isProcessingRequest) return;
+        
+        isProcessingRequest = true;
+        showLoading(true);
+        const pass = sessionStorage.getItem('canteen_admin_pass') || '';
+        const pName = document.getElementById('prodName').value; 
+        const pPrice = document.getElementById('prodPrice').value; 
+        const pDay = document.getElementById('prodDay').value; 
+        
+        const pQty = document.getElementById('prodQty').value; 
+        const pTotalQty = document.getElementById('prodTotalQty').value;
+        
+        const pImg = document.getElementById('prodImg').value;
+        const pPreorder = document.getElementById('prodPreorder').checked; 
+        const pPreorderDay = document.getElementById('prodPreorderDay').value || null; 
+        const isUpdate = editingProductId !== null; 
+        const targetId = isUpdate ? editingProductId : 'PRD-' + Math.floor(1000 + Math.random() * 9000);
+        
+        try {
+            const { error } = await supaClient.rpc('admin_upsert_product', { 
+                p_admin_pass: pass, p_id: targetId, p_name: pName, p_price: pPrice, 
+                p_day: pDay, p_qty: pQty, p_image: pImg, p_is_update: isUpdate, 
+                p_is_preorder: pPreorder,
+                p_preorder_day: pPreorderDay ? Number(pPreorderDay) : null,
+                p_total_qty: pTotalQty ? Number(pTotalQty) : null // Safely handles empty inputs
+            });
+            
+            if (error) throw error; 
+            
+            alert("Success!"); 
+            resetForm(); 
+            await fetchMenuData(true);
+            
+        } catch(err) { 
+            console.error(err);
+            alert("Error saving product. Make sure you ran the SQL update in Supabase!"); 
+        } finally { 
+            showLoading(false); 
+            isProcessingRequest = false; 
+        }
+    }
+
+
+</script>
+
+<div id="loading-overlay" class="hidden fixed inset-0 bg-slate-900/80 z-50 flex items-center justify-center backdrop-blur-sm">
+    <div class="loader ease-linear rounded-full border-4 border-slate-600 h-12 w-12"></div>
+</div>
+
+<div id="edit-modal" class="hidden fixed inset-0 bg-slate-900/90 z-50 flex items-center justify-center backdrop-blur-sm p-4">
+    <div class="bg-slate-800 border border-slate-700 rounded-3xl w-full max-w-md overflow-hidden flex flex-col max-h-[90vh]">
+        <div class="p-5 border-b border-slate-700 flex justify-between items-center bg-slate-900/50">
+            <div>
+                <h3 class="text-white font-black text-lg">Edit Order</h3>
+                <p class="text-emerald-400 text-xs font-bold mt-1" id="edit-modal-id">ORD-XXXXX</p>
+            </div>
+            <button onclick="closeEditModal()" class="text-slate-400 hover:text-white transition bg-slate-800 p-2 rounded-lg border border-slate-700"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <div class="p-5 overflow-y-auto flex-grow" id="edit-modal-items"></div>
+        <div class="p-5 border-t border-slate-700 bg-slate-900/50">
+            <div class="flex justify-between items-end mb-4">
+                <span class="text-slate-400 font-bold uppercase text-xs tracking-wider">New Total</span>
+                <span class="text-2xl font-black text-white">₱<span id="edit-modal-total">0.00</span></span>
+            </div>
+            <button onclick="saveEditedOrder()" class="w-full bg-emerald-500 hover:bg-emerald-600 text-white font-bold py-3.5 rounded-xl transition shadow-lg shadow-emerald-500/20">Save Changes</button>
+        </div>
+    </div>
+</div>
+<div id="customer-orders-modal" class="hidden fixed inset-0 bg-slate-900/90 z-50 flex items-center justify-center backdrop-blur-sm p-4">
+    <div class="bg-slate-800 border border-slate-700 rounded-3xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[90vh]">
+        <div class="p-5 border-b border-slate-700 flex justify-between items-center bg-slate-900/50">
+            <div>
+                <h3 class="text-white font-black text-lg"><i class="fa-solid fa-receipt text-emerald-400 mr-2"></i>Order History</h3>
+                <p class="text-slate-400 text-xs font-bold mt-1" id="customer-orders-name">Customer Name</p>
+            </div>
+            <button onclick="closeCustomerOrdersModal()" class="text-slate-400 hover:text-white transition bg-slate-800 p-2 rounded-lg border border-slate-700"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        
+        <div class="p-5 overflow-y-auto flex-grow" id="customer-orders-list">
+            </div>
+    </div>
+</div>
+<div id="add-item-modal" class="hidden fixed inset-0 bg-slate-900/90 z-50 flex items-center justify-center backdrop-blur-sm p-4">
+    <div class="bg-slate-800 border border-slate-700 rounded-3xl w-full max-w-3xl overflow-hidden flex flex-col max-h-[90vh]">
+        <div class="p-5 border-b border-slate-700 flex flex-col sm:flex-row justify-between items-start sm:items-center bg-slate-900/50 gap-4">
+            <div>
+                <h3 class="text-white font-black text-lg"><i class="fa-solid fa-hand-pointer text-emerald-400 mr-2"></i>Add Items</h3>
+                <p class="text-emerald-400 text-xs font-bold mt-1" id="add-modal-id">ORD-XXXXX</p>
+            </div>
+            <div class="flex items-center gap-3 w-full sm:w-auto">
+                <div class="relative flex-grow sm:w-64">
+                    <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-400 text-xs"></i>
+                    <input type="text" id="add-modal-search" oninput="renderAddModalGrid()" placeholder="Search items..." class="w-full pl-8 pr-3 py-1.5 bg-slate-800 border border-slate-600 rounded-lg text-white outline-none focus:border-emerald-500 text-sm">
+                </div>
+                <button onclick="closeAddModal()" class="text-slate-400 hover:text-white transition bg-slate-800 p-2 rounded-lg border border-slate-700 flex-shrink-0"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+        </div>
+        <div class="p-5 overflow-y-auto flex-grow grid grid-cols-1 md:grid-cols-2 gap-3 content-start" id="add-modal-grid"></div>
+        <div class="p-5 border-t border-slate-700 bg-slate-900/50">
+            <div class="flex justify-between items-end mb-4">
+                <span class="text-slate-400 font-bold uppercase text-xs tracking-wider">New Total</span>
+                <span class="text-2xl font-black text-white">₱<span id="add-modal-total">0.00</span></span>
+            </div>
+            <button onclick="saveAddedItems()" class="w-full bg-emerald-500 hover:bg-emerald-600 text-white font-bold py-3.5 rounded-xl transition shadow-lg shadow-emerald-500/20">Save Additions</button>
+        </div>
+    </div>
+</div>
+
+<div id="partial-claim-modal" class="hidden fixed inset-0 bg-slate-900/90 z-50 flex items-center justify-center backdrop-blur-sm p-4">
+    <div class="bg-slate-800 border border-slate-700 rounded-3xl w-full max-w-md overflow-hidden flex flex-col max-h-[90vh]">
+        <div class="p-5 border-b border-slate-700 flex justify-between items-center bg-slate-900/50">
+            <div>
+                <h3 class="text-white font-black text-lg"><i class="fa-solid fa-arrows-split-up-and-left text-blue-400 mr-2"></i>Partial Claim</h3>
+                <p class="text-emerald-400 text-xs font-bold mt-1" id="partial-modal-id">ORD-XXXXX</p>
+            </div>
+            <button onclick="closePartialClaimModal()" class="text-slate-400 hover:text-white transition bg-slate-800 p-2 rounded-lg border border-slate-700"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        
+        <div class="p-4 bg-blue-900/20 border-b border-blue-500/20">
+            <p class="text-blue-300 text-xs text-center"><i class="fa-solid fa-circle-info mr-1"></i>Select the quantity you want to claim <b>now</b>. The remaining items will stay on the original ticket.</p>
+        </div>
+
+        <div class="p-5 overflow-y-auto flex-grow" id="partial-claim-items"></div>
+        
+        <div class="p-5 border-t border-slate-700 bg-slate-900/50">
+            <div class="flex gap-2 mb-4">
+                <select id="partial-payment" class="w-1/2 bg-slate-800 border border-slate-600 text-white text-sm rounded-lg focus:ring-emerald-500 px-3 py-2 outline-none font-bold">
+                    <option value="Cash">Cash</option>
+                    <option value="GCash">GCash</option>
+                    <option value="BPI">BPI</option>
+                </select>
+                <select id="partial-status" class="w-1/2 bg-slate-800 border border-slate-600 text-white text-sm rounded-lg focus:ring-emerald-500 px-3 py-2 outline-none font-bold">
+                    <option value="Claimed">Paid</option>
+                    <option value="Claimed - Not Yet Paid">Unpaid</option>
+                </select>
+            </div>
+            <div class="flex justify-between items-end mb-4">
+                <span class="text-slate-400 font-bold uppercase text-xs tracking-wider">Claim Total</span>
+                <span class="text-2xl font-black text-white">₱<span id="partial-modal-total">0.00</span></span>
+            </div>
+            <button onclick="processPartialClaim()" class="w-full bg-blue-500 hover:bg-blue-600 text-white font-bold py-3.5 rounded-xl transition shadow-lg shadow-blue-500/20">Process Partial Claim</button>
+        </div>
+    </div>
+</div>
+
+<div id="login-screen" class="flex items-center justify-center min-h-screen p-4">
+    <div class="bg-slate-800 border border-slate-700 p-8 rounded-3xl shadow-2xl w-full max-w-sm">
+        <div class="text-center mb-6">
+            <i class="fa-solid fa-shield-halved text-4xl text-emerald-500 mb-3"></i><h2 class="text-2xl font-bold text-white">Admin Access</h2>
+        </div>
+        <form onsubmit="doAdminLogin(event)">
+            <input type="password" id="adminPass" placeholder="Enter Password" required class="w-full px-4 py-3 bg-slate-900 border border-slate-700 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none transition text-white mb-6">
+            <button type="submit" class="w-full bg-emerald-500 text-white font-bold py-3 rounded-xl hover:bg-emerald-600 transition shadow-lg shadow-emerald-500/20">Login</button>
+        </form>
+    </div>
+</div>
+
+<div id="admin-screen" class="hidden max-w-[90rem] mx-auto p-4 md:p-6 pb-24">
+    
+    <header class="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-4 border-b border-slate-700 pb-6">
+        <div>
+            <h1 class="text-3xl font-extrabold text-white"><i class="fa-solid fa-chart-line text-emerald-500 mr-3"></i>Command Center</h1>
+            <p class="text-slate-400 mt-1 flex items-center gap-2"><span class="h-2 w-2 bg-emerald-500 rounded-full blinking-dot"></span> System Live</p>
+        </div>
+        <div class="flex items-center gap-4">
+            <button id="store-status-btn" onclick="toggleStoreStatus()" class="bg-slate-700 text-slate-400 border border-slate-600 px-4 py-2 rounded-lg font-bold transition text-sm flex items-center">
+                <div class="loader ease-linear rounded-full border-2 border-slate-400 h-4 w-4 mr-2"></div> Loading...
+            </button>
+            <button onclick="adminLogout()" class="bg-slate-700 hover:bg-slate-600 text-white px-4 py-2 rounded-lg font-bold transition text-sm"><i class="fa-solid fa-power-off mr-2"></i>Logout</button>
+        </div>
+    </header>
+
+    <div class="flex border-b border-slate-700 mb-6 gap-6 px-2 overflow-x-auto hide-scroll pb-1">
+        <button onclick="switchTab('dash')" id="tab-dash" class="pb-3 border-b-2 border-emerald-500 text-emerald-500 font-bold transition flex items-center gap-2 whitespace-nowrap">
+            <i class="fa-solid fa-chart-pie"></i> Dashboard
+        </button>
+        <button onclick="switchTab('daily')" id="tab-daily" class="pb-3 border-b-2 border-transparent text-slate-400 font-bold hover:text-white transition flex items-center gap-2 whitespace-nowrap">
+            <i class="fa-solid fa-receipt"></i> Daily Orders
+            <span id="daily-badge" class="hidden ml-1 bg-amber-500 text-white text-[10px] font-black px-2 py-0.5 rounded-full shadow-md">0</span>
+        </button>
+        <button onclick="switchTab('pos')" id="tab-pos" class="pb-3 border-b-2 border-transparent text-slate-400 font-bold hover:text-white transition flex items-center gap-2 whitespace-nowrap"><i class="fa-solid fa-cash-register"></i> POS (Walk-in)</button>
+        <button onclick="switchTab('preorder')" id="tab-preorder" class="pb-3 border-b-2 border-transparent text-slate-400 font-bold hover:text-white transition flex items-center gap-2 whitespace-nowrap">
+            <i class="fa-solid fa-clock-rotate-left"></i> Pre-Orders
+            <span id="preorder-badge" class="hidden ml-1 bg-purple-500 text-white text-[10px] font-black px-2 py-0.5 rounded-full shadow-md">0</span>
+        </button>
+        <button onclick="switchTab('customers')" id="tab-customers" class="pb-3 border-b-2 border-transparent text-slate-400 font-bold hover:text-white transition flex items-center gap-2 whitespace-nowrap"><i class="fa-solid fa-users"></i> Customers</button>
+        <button onclick="switchTab('reserved')" id="tab-reserved" class="pb-3 border-b-2 border-transparent text-slate-400 font-bold hover:text-white transition flex items-center gap-2 whitespace-nowrap">
+            <i class="fa-solid fa-box-open"></i> Reserved
+            <span id="reserved-badge" class="hidden ml-1 bg-blue-500 text-white text-[10px] font-black px-2 py-0.5 rounded-full shadow-md">0</span>
+        </button>
+        <button onclick="switchTab('unpaid')" id="tab-unpaid" class="pb-3 border-b-2 border-transparent text-slate-400 font-bold hover:text-white transition flex items-center gap-2 whitespace-nowrap">
+            <i class="fa-solid fa-hand-holding-dollar"></i> Unpaid
+            <span id="unpaid-badge" class="hidden ml-1 bg-red-500 text-white text-[10px] font-black px-2 py-0.5 rounded-full shadow-md">0</span>
+        </button>
+        <button onclick="switchTab('walkins')" id="tab-walkins" class="pb-3 border-b-2 border-transparent text-slate-400 font-bold hover:text-white transition flex items-center gap-2 whitespace-nowrap"><i class="fa-solid fa-person-walking"></i> Walk-ins</button>
+        <button onclick="switchTab('cancelled')" id="tab-cancelled" class="pb-3 border-b-2 border-transparent text-slate-400 font-bold hover:text-white transition flex items-center gap-2 whitespace-nowrap"><i class="fa-solid fa-ban"></i> Cancelled</button>
+        <button onclick="switchTab('menu')" id="tab-menu" class="pb-3 border-b-2 border-transparent text-slate-400 font-bold hover:text-white transition flex items-center gap-2 whitespace-nowrap"><i class="fa-solid fa-boxes-stacked"></i> Manage Menu</button>
+        <button onclick="switchTab('reports')" id="tab-reports" class="pb-3 border-b-2 border-transparent text-slate-400 font-bold hover:text-white transition flex items-center gap-2 whitespace-nowrap"><i class="fa-solid fa-file-excel"></i> Reports</button>
+    </div>
+
+    <div id="dash-section">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+            <div class="bg-indigo-900/30 p-5 rounded-2xl border border-indigo-500/30 relative overflow-hidden shadow-lg">
+                <div class="absolute -right-2 -top-2 opacity-20"><i class="fa-solid fa-sack-dollar text-6xl text-indigo-400"></i></div>
+                <h3 class="text-indigo-300 font-bold text-xs uppercase tracking-wider relative z-10">Total Sales (All Time)</h3>
+                <p id="lifetime-sales" class="text-2xl font-black text-indigo-400 mt-1 relative z-10">₱0.00</p>
+            </div>
+            <div class="bg-slate-700/50 p-5 rounded-2xl border border-slate-700">
+                <h3 class="text-slate-400 font-bold text-xs uppercase tracking-wider">Shift Sales</h3>
+                <p id="total-sales" class="text-2xl font-black text-white mt-1">₱0.00</p>
+            </div>
+            <div class="bg-blue-900/30 p-5 rounded-2xl border border-blue-500/30 shadow-lg relative overflow-hidden">
+                <div class="absolute -right-2 -top-2 opacity-20"><i class="fa-solid fa-box-open text-6xl text-blue-400"></i></div>
+                <h3 class="text-blue-300 font-bold text-xs uppercase tracking-wider relative z-10">Active Reservations</h3>
+                <p id="total-reserved" class="text-2xl font-black text-blue-400 mt-1 relative z-10">0</p>
+            </div>
+            <div class="bg-slate-700/50 p-5 rounded-2xl border border-slate-700">
+                <h3 class="text-slate-400 font-bold text-xs uppercase tracking-wider">Unique Customers</h3>
+                <p id="total-customers" class="text-2xl font-black text-white mt-1">0</p>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 h-96 mb-8">
+            <div class="bg-slate-800 rounded-2xl border border-slate-700 p-4 h-full flex flex-col">
+                <h2 class="text-lg font-bold mb-4 text-emerald-400"><i class="fa-solid fa-chart-bar mr-2"></i>Daily Total Sales</h2>
+                <div class="relative flex-grow w-full">
+                    <canvas id="salesChart"></canvas>
+                </div>
+            </div>
+            <div class="bg-slate-800 rounded-2xl border border-slate-700 p-4 h-full flex flex-col">
+                <h2 class="text-lg font-bold mb-4 text-purple-400"><i class="fa-solid fa-chart-line mr-2"></i>Daily Total Customers</h2>
+                <div class="relative flex-grow w-full">
+                    <canvas id="customersChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="daily-section" class="hidden grid grid-cols-1 lg:grid-cols-3 gap-8">
+        <div class="lg:col-span-2 bg-slate-800 rounded-2xl border border-slate-700 flex flex-col h-[700px]">
+            <div class="p-4 md:p-6 border-b border-slate-700 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                <h2 class="text-xl font-bold flex items-center gap-2"><i class="fa-solid fa-receipt text-slate-400"></i> Live Tickets (3:30pm to 5am)</h2>
+                <div class="relative w-full sm:w-64">
+                    <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-400"></i>
+                    <input type="text" oninput="handleSearch(event, 'daily')" placeholder="Search Name, ID or Item..." class="w-full pl-9 pr-3 py-2 bg-slate-900 border border-slate-600 rounded-lg text-white outline-none focus:border-emerald-500 text-sm">
+                </div>
+            </div>
+            <div class="p-4 md:p-6 overflow-y-auto flex-grow" id="live-orders"></div>
+            <div class="p-4 bg-slate-800/80 rounded-b-2xl border-t border-slate-700" id="pagination-controls"></div>
+        </div>
+
+        <div class="bg-slate-700/30 p-6 rounded-2xl border border-slate-700 h-fit sticky top-6 flex flex-col max-h-[700px]">
+            <h2 class="text-lg font-bold mb-4"><i class="fa-solid fa-calculator text-emerald-400 mr-2"></i>Customer Tab</h2>
+            
+            <div class="relative w-full mb-4">
+                <i class="fa-solid fa-search absolute left-3 top-2.5 text-slate-400 text-xs"></i>
+                <input type="text" id="daily-customer-search" oninput="filterDailyCustomerDropdown()" onfocus="showDailyCustomerDropdown()" onblur="hideDailyCustomerDropdownDelayed()" placeholder="Search Customer Name..." class="w-full pl-8 pr-3 py-2 bg-slate-800 border border-slate-600 rounded-lg text-white outline-none focus:border-emerald-500 text-sm" autocomplete="off">
+                <ul id="dailyCustomerDropdown" class="hidden absolute z-50 w-full bg-slate-800 border border-slate-600 rounded-lg mt-1 max-h-40 overflow-y-auto shadow-2xl text-white shadow-black/50"></ul>
+            </div>
+
+            <div id="daily-customer-results" class="flex-grow overflow-y-auto pr-1 flex flex-col gap-2 min-h-[200px]">
+                <div class="text-center py-10 opacity-50"><p class="text-slate-400">Select a customer to view their total</p></div>
+            </div>
+
+            <div class="border-t border-slate-600 pt-4 mt-4">
+                <div class="flex justify-between items-end mb-3">
+                    <span class="text-slate-400 font-bold uppercase text-xs">Total Unpaid/Active</span>
+                    <span class="text-2xl font-black text-red-400">₱<span id="daily-customer-total">0.00</span></span>
+                </div>
+                <div class="flex items-center gap-2 mb-3 bg-slate-800 p-2 rounded-lg border border-slate-600">
+                    <div class="w-1/2">
+                        <label class="text-[9px] text-slate-400 uppercase font-bold block mb-1">Cash Given</label>
+                        <div class="relative">
+                            <span class="absolute left-2 top-1 text-slate-400 text-sm">₱</span>
+                            <input type="number" id="daily-customer-cash" oninput="calculateDailySukli()" placeholder="0.00" class="w-full pl-6 pr-1 py-1 bg-slate-900 border border-slate-700 rounded text-white text-sm outline-none focus:border-emerald-500 font-bold">
+                        </div>
+                    </div>
+                    <div class="w-1/2 text-right">
+                        <label class="text-[9px] text-slate-400 uppercase font-bold block mb-1">Change (Sukli)</label>
+                        <p class="text-xl font-black text-emerald-400">₱<span id="daily-customer-change">0.00</span></p>
+                    </div>
+                </div>
+                <div class="flex gap-2">
+                    <select id="daily-customer-paymode" class="w-1/4 bg-slate-900 border border-slate-600 text-white text-[10px] rounded-lg outline-none px-1 font-bold">
+                        <option value="Cash">Cash</option><option value="GCash">GCash</option><option value="BPI">BPI</option>
+                    </select>
+                    <button onclick="bulkPayDailyCustomer('Claimed - Not Yet Paid')" class="w-1/4 bg-red-500 hover:bg-red-600 text-white text-[10px] font-bold py-2 rounded-lg transition shadow-md shadow-red-500/20">Unpaid</button>
+                    <button onclick="bulkPayDailyCustomer('Claimed')" class="w-2/4 bg-emerald-500 hover:bg-emerald-600 text-white text-[10px] font-bold py-2 rounded-lg transition shadow-md shadow-emerald-500/20">Mark Paid</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="customers-section" class="hidden">
+        <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-4 gap-4">
+            <div>
+                <h2 class="text-xl font-bold"><i class="fa-solid fa-users text-purple-400 mr-2"></i>All Customers</h2>
+                <p class="text-sm text-slate-400">Total metrics generated from order history</p>
+            </div>
+            <div class="relative w-full sm:w-64">
+                <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-400"></i>
+                <input type="text" oninput="handleSearch(event, 'customers')" placeholder="Search Name, ID or PIN..." class="w-full pl-9 pr-3 py-2 bg-slate-900 border border-slate-600 rounded-lg text-white outline-none focus:border-emerald-500 text-sm">
+            </div>
+        </div>
+        <div class="bg-slate-800 rounded-2xl border border-slate-700 overflow-hidden flex flex-col">
+            <div class="overflow-y-auto max-h-[700px]">
+                <table class="w-full text-left border-collapse whitespace-nowrap">
+                    <thead class="bg-slate-900/80 sticky top-0 z-10 shadow-sm">
+                        <tr>
+                            <th class="px-4 py-4 text-xs text-slate-400 font-bold uppercase tracking-wider">Employee ID</th>
+                            <th class="px-4 py-4 text-xs text-slate-400 font-bold uppercase tracking-wider">Name</th>
+                            <th class="px-4 py-4 text-xs text-amber-400 font-bold uppercase tracking-wider">PIN</th>
+                            <th class="px-4 py-4 text-xs text-slate-400 font-bold uppercase tracking-wider">Total Orders</th>
+                            <th class="px-4 py-4 text-xs text-slate-400 font-bold uppercase tracking-wider">Total Spent</th>
+                        </tr>
+                    </thead>
+                    <tbody id="customers-table-body"></tbody>
+                </table>
+            </div>
+            <div class="p-4 bg-slate-800/80 border-t border-slate-700" id="customers-pagination"></div>
+        </div>
+    </div>
+
+    <div id="pos-section" class="hidden grid grid-cols-1 lg:grid-cols-3 gap-8">
+        <div class="lg:col-span-2">
+            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-4 bg-slate-800 p-4 rounded-2xl border border-slate-700">
+                <h2 class="text-xl font-bold whitespace-nowrap"><i class="fa-solid fa-hand-pointer text-indigo-400 mr-2"></i>Tap to Add</h2>
+                <div class="flex flex-col sm:flex-row gap-3 w-full sm:w-auto">
+                    <div class="relative flex-grow sm:w-48">
+                        <i class="fa-solid fa-search absolute left-3 top-2.5 text-slate-400 text-xs"></i>
+                        <input type="text" id="pos-search" oninput="handlePosSearch()" placeholder="Search items..." class="w-full pl-8 pr-3 py-1.5 bg-slate-900 border border-slate-600 rounded-lg text-white outline-none focus:border-emerald-500 text-sm">
+                    </div>
+                    <div class="flex gap-2 overflow-x-auto hide-scroll pb-1 sm:pb-0 items-center">
+                        <button onclick="setPosFilter('all')" id="pos-filter-all" class="px-4 py-1.5 rounded-lg text-xs font-bold transition bg-indigo-500 text-white shadow-md whitespace-nowrap">All Items</button>
+                        <button onclick="setPosFilter('today')" id="pos-filter-today" class="px-4 py-1.5 rounded-lg text-xs font-bold transition bg-slate-900 text-slate-400 border border-slate-600 hover:bg-slate-700 hover:text-white whitespace-nowrap">Today</button>
+                        <button onclick="setPosFilter('preorder')" id="pos-filter-preorder" class="px-4 py-1.5 rounded-lg text-xs font-bold transition bg-slate-900 text-slate-400 border border-slate-600 hover:bg-slate-700 hover:text-white whitespace-nowrap">Pre-Order</button>
+                    </div>
+                </div>
+            </div>
+            <div id="pos-menu-grid" class="grid grid-cols-2 md:grid-cols-4 gap-4 content-start"></div>
+        </div>
+
+        <div class="bg-slate-700/30 p-6 rounded-2xl border border-slate-700 h-fit sticky top-6 flex flex-col max-h-[700px]">
+            <h2 class="text-lg font-bold mb-4"><i class="fa-solid fa-cart-shopping text-emerald-400 mr-2"></i>Walk-in Cart</h2>
+            <div id="pos-cart-items" class="flex-grow overflow-y-auto mb-4 pr-1 min-h-[150px]"></div>
+            <div class="border-t border-slate-600 pt-4 mt-auto">
+                <div class="flex justify-between items-end mb-4">
+                    <span class="text-slate-400 font-bold">Total</span>
+                    <span class="text-2xl font-black text-white">₱<span id="pos-total">0.00</span></span>
+                </div>
+                <div class="relative w-full mb-3">
+                    <div class="relative">
+                        <input type="text" id="pos-customer-name" placeholder="Search Name (Required)" autocomplete="off"
+                            onfocus="showPosDropdown()" 
+                            oninput="filterPosDropdown()" 
+                            onblur="hidePosDropdownDelayed()" 
+                            class="w-full pl-3 pr-8 py-2 bg-slate-800 border border-slate-600 rounded-lg text-white outline-none focus:border-emerald-500 text-sm">
+                        <i class="fa-solid fa-chevron-down absolute right-3 top-2.5 text-slate-400 pointer-events-none text-xs"></i>
+                    </div>
+                    <ul id="posDropdown" class="hidden absolute z-50 w-full bg-slate-800 border border-slate-600 rounded-lg mt-1 max-h-40 overflow-y-auto shadow-2xl text-white shadow-black/50"></ul>
+                </div>
+                <div class="flex gap-2 mb-3">
+                    <select id="pos-payment" class="w-1/2 px-3 py-3 bg-slate-800 border border-slate-600 rounded-lg text-white outline-none focus:border-emerald-500 font-bold text-sm">
+                        <option value="Cash">Cash</option>
+                        <option value="GCash">GCash</option>
+                        <option value="BPI">BPI</option>
+                    </select>
+                    <select id="pos-status" class="w-1/2 px-3 py-3 bg-slate-800 border border-slate-600 rounded-lg text-white outline-none focus:border-emerald-500 font-bold text-sm">
+                        <option value="Claimed">Paid</option>
+                        <option value="Claimed - Not Yet Paid">Unpaid</option>
+                        <option value="Reserved" class="text-blue-400">Reserved</option>
+                    </select>
+                </div>
+                <button onclick="processWalkIn()" id="pos-checkout-btn" disabled class="w-full bg-emerald-500 hover:bg-emerald-600 text-white font-bold py-4 rounded-lg transition disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-emerald-500/20">Complete Order</button>
+            </div>
+        </div>
+    </div>
+    
+    <div id="preorder-section" class="hidden">
+        <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-4 gap-4">
+            <div>
+                <h2 class="text-xl font-bold"><i class="fa-solid fa-clock-rotate-left text-purple-400 mr-2"></i>Pre-Orders Management</h2>
+                <p class="text-sm text-slate-400">Set availability dates and manage upcoming items.</p>
+            </div>
+            <div class="relative w-full sm:w-64">
+                <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-400"></i>
+                <input type="text" oninput="handleSearch(event, 'preorder')" placeholder="Search Name, ID or Item..." class="w-full pl-9 pr-3 py-2 bg-slate-900 border border-slate-600 rounded-lg text-white outline-none focus:border-emerald-500 text-sm">
+            </div>
+        </div>
+        <div class="bg-slate-800 rounded-2xl border border-slate-700 overflow-hidden flex flex-col">
+            <div class="overflow-y-auto max-h-[700px]">
+                <table class="w-full text-left border-collapse whitespace-nowrap">
+                    <thead class="bg-slate-900/80 sticky top-0 z-10 shadow-sm">
+                        <tr>
+                            <th class="px-3 py-4 text-xs text-slate-400 font-bold uppercase tracking-wider">Order ID</th>
+                            <th class="px-3 py-4 text-xs text-slate-400 font-bold uppercase tracking-wider">Customer Name</th>
+                            <th class="px-3 py-4 text-xs text-slate-400 font-bold uppercase tracking-wider">Pre-Order Items</th>
+                            <th class="px-3 py-4 text-xs text-slate-400 font-bold uppercase tracking-wider">Total</th>
+                            <th class="px-3 py-4 text-xs text-purple-400 font-bold uppercase tracking-wider">Target Day</th>
+                            <th class="px-3 py-4 text-xs text-slate-400 font-bold uppercase tracking-wider">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="preorder-table-body"></tbody>
+                </table>
+            </div>
+            <div class="p-4 bg-slate-800/80 border-t border-slate-700" id="preorder-pagination"></div>
+        </div>
+    </div>
+    
+    <div id="reserved-section" class="hidden">
+        <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-4 gap-4">
+            <div>
+                <h2 class="text-xl font-bold"><i class="fa-solid fa-box-open text-blue-400 mr-2"></i>Reserved Orders</h2>
+                <p class="text-sm text-slate-400">Orders prepared and waiting for pickup</p>
+            </div>
+            <div class="relative w-full sm:w-64">
+                <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-400"></i>
+                <input type="text" oninput="handleSearch(event, 'reserved')" placeholder="Search Name, ID or Item..." class="w-full pl-9 pr-3 py-2 bg-slate-900 border border-slate-600 rounded-lg text-white outline-none focus:border-emerald-500 text-sm">
+            </div>
+        </div>
+        <div class="bg-slate-800 rounded-2xl border border-slate-700 overflow-hidden flex flex-col">
+            <div class="overflow-y-auto max-h-[700px]">
+                <table class="w-full text-left border-collapse whitespace-nowrap">
+                    <thead class="bg-slate-900/80 sticky top-0 z-10 shadow-sm">
+                        <tr>
+                            <th class="px-3 py-4 text-xs text-slate-400 font-bold uppercase tracking-wider">Order ID</th>
+                            <th class="px-3 py-4 text-xs text-slate-400 font-bold uppercase tracking-wider">Date & Time</th>
+                            <th class="px-3 py-4 text-xs text-slate-400 font-bold uppercase tracking-wider">Customer</th>
+                            <th class="px-3 py-4 text-xs text-slate-400 font-bold uppercase tracking-wider">Order Details</th>
+                            <th class="px-3 py-4 text-xs text-slate-400 font-bold uppercase tracking-wider">Total</th>
+                            <th class="px-3 py-4 text-xs text-slate-400 font-bold uppercase tracking-wider">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="reserved-table-body"></tbody>
+                </table>
+            </div>
+            <div class="p-4 bg-slate-800/80 border-t border-slate-700" id="reserved-pagination"></div>
+        </div>
+    </div>
+
+    <div id="unpaid-section" class="hidden">
+        <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-4 gap-4">
+            <div>
+                <h2 class="text-xl font-bold"><i class="fa-solid fa-hand-holding-dollar text-red-400 mr-2"></i>Unpaid Tabs</h2>
+                <p class="text-sm text-slate-400">All historical orders marked as "Not Yet Paid"</p>
+            </div>
+            <div class="relative w-full sm:w-64">
+                <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-400"></i>
+                <input type="text" oninput="handleSearch(event, 'unpaid')" placeholder="Search Name, ID or Item..." class="w-full pl-9 pr-3 py-2 bg-slate-900 border border-slate-600 rounded-lg text-white outline-none focus:border-emerald-500 text-sm">
+            </div>
+        </div>
+        <div class="bg-slate-800 rounded-2xl border border-slate-700 overflow-hidden flex flex-col">
+            <div class="overflow-y-auto max-h-[700px]">
+                <table class="w-full text-left border-collapse whitespace-nowrap">
+                    <thead class="bg-slate-900/80 sticky top-0 z-10 shadow-sm">
+                        <tr>
+                            <th class="px-3 py-4 text-xs text-slate-400 font-bold uppercase tracking-wider">Order ID</th>
+                            <th class="px-3 py-4 text-xs text-slate-400 font-bold uppercase tracking-wider">Date & Time</th>
+                            <th class="px-3 py-4 text-xs text-slate-400 font-bold uppercase tracking-wider">Customer</th>
+                            <th class="px-3 py-4 text-xs text-slate-400 font-bold uppercase tracking-wider">Order Details</th>
+                            <th class="px-3 py-4 text-xs text-slate-400 font-bold uppercase tracking-wider">Debt</th>
+                            <th class="px-3 py-4 text-xs text-slate-400 font-bold uppercase tracking-wider">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="unpaid-table-body"></tbody>
+                </table>
+            </div>
+            <div class="p-4 bg-slate-800/80 border-t border-slate-700" id="unpaid-pagination"></div>
+        </div>
+    </div>
+
+    <div id="walkins-section" class="hidden">
+        <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-4 gap-4">
+            <div>
+                <h2 class="text-xl font-bold"><i class="fa-solid fa-person-walking text-indigo-400 mr-2"></i>Walk-in History</h2>
+                <p class="text-sm text-slate-400">All historical walk-in customers</p>
+            </div>
+            <div class="relative w-full sm:w-64">
+                <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-400"></i>
+                <input type="text" oninput="handleSearch(event, 'walkins')" placeholder="Search Name, ID or Item..." class="w-full pl-9 pr-3 py-2 bg-slate-900 border border-slate-600 rounded-lg text-white outline-none focus:border-emerald-500 text-sm">
+            </div>
+        </div>
+        <div class="bg-slate-800 rounded-2xl border border-slate-700 overflow-hidden flex flex-col">
+            <div class="overflow-y-auto max-h-[700px]">
+                <table class="w-full text-left border-collapse whitespace-nowrap">
+                    <thead class="bg-slate-900/80 sticky top-0 z-10 shadow-sm">
+                        <tr>
+                            <th class="px-3 py-4 text-xs text-slate-400 font-bold uppercase tracking-wider">Order ID</th>
+                            <th class="px-3 py-4 text-xs text-slate-400 font-bold uppercase tracking-wider">Date & Time</th>
+                            <th class="px-3 py-4 text-xs text-slate-400 font-bold uppercase tracking-wider">Customer</th>
+                            <th class="px-3 py-4 text-xs text-slate-400 font-bold uppercase tracking-wider">Order Details</th>
+                            <th class="px-3 py-4 text-xs text-slate-400 font-bold uppercase tracking-wider">Total</th>
+                            <th class="px-3 py-4 text-xs text-slate-400 font-bold uppercase tracking-wider">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody id="walkins-table-body"></tbody>
+                </table>
+            </div>
+            <div class="p-4 bg-slate-800/80 border-t border-slate-700" id="walkins-pagination"></div>
+        </div>
+    </div>
+
+    <div id="cancelled-section" class="hidden">
+        <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-4 gap-4">
+            <div>
+                <h2 class="text-xl font-bold"><i class="fa-solid fa-ban text-slate-400 mr-2"></i>Cancelled Orders</h2>
+                <p class="text-sm text-slate-400">History of all cancelled or voided orders</p>
+            </div>
+            <div class="relative w-full sm:w-64">
+                <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-400"></i>
+                <input type="text" oninput="handleSearch(event, 'cancelled')" placeholder="Search Name, ID or Item..." class="w-full pl-9 pr-3 py-2 bg-slate-900 border border-slate-600 rounded-lg text-white outline-none focus:border-emerald-500 text-sm">
+            </div>
+        </div>
+        <div class="bg-slate-800 rounded-2xl border border-slate-700 overflow-hidden flex flex-col">
+            <div class="overflow-y-auto max-h-[700px]">
+                <table class="w-full text-left border-collapse whitespace-nowrap">
+                    <thead class="bg-slate-900/80 sticky top-0 z-10 shadow-sm">
+                        <tr>
+                            <th class="px-3 py-4 text-xs text-slate-400 font-bold uppercase tracking-wider">Order ID</th>
+                            <th class="px-3 py-4 text-xs text-slate-400 font-bold uppercase tracking-wider">Date & Time</th>
+                            <th class="px-3 py-4 text-xs text-slate-400 font-bold uppercase tracking-wider">Customer</th>
+                            <th class="px-3 py-4 text-xs text-slate-400 font-bold uppercase tracking-wider">Order Details</th>
+                            <th class="px-3 py-4 text-xs text-slate-400 font-bold uppercase tracking-wider">Total</th>
+                        </tr>
+                    </thead>
+                    <tbody id="cancelled-table-body"></tbody>
+                </table>
+            </div>
+            <div class="p-4 bg-slate-800/80 border-t border-slate-700" id="cancelled-pagination"></div>
+        </div>
+    </div>
+
+    <div id="menu-section" class="hidden grid grid-cols-1 lg:grid-cols-3 gap-8">
+        <div class="lg:col-span-2 bg-slate-800 rounded-2xl border border-slate-700 overflow-hidden h-[600px] flex flex-col">
+            <div class="p-4 border-b border-slate-700 bg-slate-800 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                <h2 class="text-lg font-bold"><i class="fa-solid fa-list text-slate-400 mr-2"></i>Current Inventory</h2>
+                <div class="flex flex-col sm:flex-row gap-2 w-full md:w-auto">
+                    <div class="relative flex-grow md:w-48">
+                        <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-400 text-xs"></i>
+                        <input type="text" id="menuSearch" oninput="renderMenuTable()" placeholder="Search Item Name..." class="w-full pl-8 pr-3 py-1.5 bg-slate-900 border border-slate-600 rounded-lg text-white outline-none focus:border-emerald-500 text-sm">
+                    </div>
+                    <select id="menuDayFilter" onchange="renderMenuTable()" class="px-3 py-1.5 bg-slate-900 border border-slate-600 rounded-lg text-white outline-none focus:border-emerald-500 text-sm">
+                        <option value="all">All Days/Brands</option>
+                        <option value="1">Monday</option>
+                        <option value="2">Tuesday</option>
+                        <option value="3">Wednesday</option>
+                        <option value="4">Thursday</option>
+                        <option value="5">Friday</option>
+                        <option value="6">Saturday</option>
+                        <option value="7">Sunday</option>
+                    </select>
+
+                    <button onclick="downloadExcelTemplate()" class="bg-slate-700 hover:bg-slate-600 text-slate-300 border border-slate-600 px-4 py-1.5 rounded-lg font-bold transition flex items-center gap-2 whitespace-nowrap text-sm justify-center shadow-md">
+                        <i class="fa-solid fa-download"></i> Template
+                    </button>
+
+                    <button onclick="exportMenuToExcel()" class="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-1.5 rounded-lg font-bold transition flex items-center gap-2 shadow-lg shadow-indigo-600/20 whitespace-nowrap text-sm justify-center">
+                        <i class="fa-solid fa-file-export"></i> Export
+                    </button>
+
+                    <label class="bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-1.5 rounded-lg font-bold transition flex items-center gap-2 shadow-lg shadow-emerald-600/20 whitespace-nowrap cursor-pointer text-sm justify-center">
+                        <i class="fa-solid fa-file-excel"></i> Bulk Upload
+                        <input type="file" accept=".xlsx, .xls, .csv" class="hidden" onchange="handleExcelUpload(event)">
+                    </label>
+                </div>
+            </div>
+            <div class="overflow-y-auto flex-grow">
+                <table class="w-full text-left border-collapse">
+                    <thead class="bg-slate-900/50 sticky top-0 z-10">
+                        <tr>
+                            <th class="px-4 py-3 text-xs text-slate-400 font-bold uppercase">ID</th>
+                            <th class="px-4 py-3 text-xs text-slate-400 font-bold uppercase">Name</th>
+                            <th class="px-4 py-3 text-xs text-slate-400 font-bold uppercase">Price</th>
+                            <th class="px-4 py-3 text-xs text-slate-400 font-bold uppercase">Day/Brand</th>
+                            <th class="px-4 py-3 text-xs text-slate-400 font-bold uppercase">Live Stock</th>
+                            <th class="px-4 py-3 text-xs text-indigo-400 font-bold uppercase">Total Stock</th>
+                            <th class="px-4 py-3 text-xs text-slate-400 font-bold uppercase text-right">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="menu-table-body"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="bg-slate-700/30 p-6 rounded-2xl border border-slate-700 h-fit sticky top-6">
+            <h2 id="form-title" class="text-lg font-bold mb-4"><i class="fa-solid fa-burger text-amber-400 mr-2"></i>Add to Menu</h2>
+            <form id="product-form" onsubmit="submitProduct(event)" class="space-y-4">
+                <input type="text" id="prodName" placeholder="Product Name" required class="w-full px-3 py-2 bg-slate-800 border border-slate-600 rounded-lg text-white outline-none focus:border-emerald-500">
+                <div class="flex gap-3">
+                    <div class="relative w-1/3">
+                        <span class="absolute left-3 top-2.5 text-slate-400">₱</span>
+                        <input type="number" id="prodPrice" step="0.01" placeholder="Price" required class="w-full pl-8 pr-3 py-2 bg-slate-800 border border-slate-600 rounded-lg text-white outline-none focus:border-emerald-500">
+                    </div>
+                    <input type="number" id="prodQty" placeholder="Live Qty" required class="w-1/3 px-3 py-2 bg-slate-800 border border-slate-600 rounded-lg text-white outline-none focus:border-emerald-500" title="Current Running Stock">
+                    <input type="number" id="prodTotalQty" placeholder="Total Qty" required class="w-1/3 px-3 py-2 bg-slate-800 border border-slate-600 rounded-lg text-white outline-none focus:border-indigo-500" title="Original Starting Stock">
+                </div>
+                <select id="prodDay" required class="w-full px-3 py-2 bg-slate-800 border border-slate-600 rounded-lg text-white outline-none focus:border-emerald-500">
+                    <option value="" disabled selected>Select Day of Week</option>
+                    <option value="1">Monday</option><option value="2">Tuesday</option><option value="3">Wednesday</option>
+                    <option value="4">Thursday</option><option value="5">Friday</option><option value="6">Saturday</option><option value="7">Sunday</option>
+                </select>
+                <input type="url" id="prodImg" placeholder="Image URL (Optional)" class="w-full px-3 py-2 bg-slate-800 border border-slate-600 rounded-lg text-white outline-none text-sm focus:border-emerald-500">
+                
+                <div class="flex items-center gap-2 pt-1 pb-1">
+                    <input type="checkbox" id="prodPreorder" onchange="togglePreorderDay()" class="w-4 h-4 accent-emerald-500 rounded bg-slate-900 border-slate-600 cursor-pointer">
+                    <label for="prodPreorder" class="text-sm text-slate-300 font-bold cursor-pointer">Available for Pre-Order</label>
+                </div>
+
+                <select id="prodPreorderDay" class="hidden w-full px-3 py-2 bg-slate-800 border border-slate-600 rounded-lg text-white outline-none focus:border-emerald-500 mb-2">
+                    <option value="" disabled selected>Target Availability Day</option>
+                    <option value="1">Monday</option><option value="2">Tuesday</option><option value="3">Wednesday</option>
+                    <option value="4">Thursday</option><option value="5">Friday</option><option value="6">Saturday</option><option value="7">Sunday</option>
+                </select>
+                
+                <div class="flex gap-2 pt-2">
+                    <button type="submit" id="form-btn" class="w-full bg-slate-600 hover:bg-slate-500 text-white font-bold py-2 rounded-lg transition">Save Product</button>
+                    <button type="button" id="cancel-edit-btn" onclick="resetForm()" class="hidden bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white px-4 py-2 rounded-lg transition" title="Cancel Edit"><i class="fa-solid fa-xmark"></i></button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div id="reports-section" class="hidden">
+        <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-4 gap-4">
+            <div class="w-full">
+                <div class="flex justify-between items-start w-full">
+                    <h2 class="text-xl font-bold"><i class="fa-solid fa-database text-blue-400 mr-2"></i>Master Database (All Orders)</h2>
+                    <button onclick="exportCSV()" class="bg-emerald-600 hover:bg-emerald-500 text-white px-5 py-2.5 rounded-lg font-bold transition flex items-center gap-2 shadow-lg shadow-emerald-600/20 whitespace-nowrap">
+                        <i class="fa-solid fa-download"></i> Export Filtered CSV
+                    </button>
+                </div>
+                <p class="text-sm text-slate-400 mb-2 mt-1">Viewing all recorded history. Use filters to narrow down results.</p>
+                <div id="report-filters" class="flex flex-wrap gap-3 text-sm text-slate-300 font-bold mb-4">
+                    <label class="flex items-center gap-1 cursor-pointer hover:text-white"><input type="checkbox" value="1" checked onchange="renderReportTable()" class="accent-emerald-500"> Mon</label>
+                    <label class="flex items-center gap-1 cursor-pointer hover:text-white"><input type="checkbox" value="2" checked onchange="renderReportTable()" class="accent-emerald-500"> Tue</label>
+                    <label class="flex items-center gap-1 cursor-pointer hover:text-white"><input type="checkbox" value="3" checked onchange="renderReportTable()" class="accent-emerald-500"> Wed</label>
+                    <label class="flex items-center gap-1 cursor-pointer hover:text-white"><input type="checkbox" value="4" checked onchange="renderReportTable()" class="accent-emerald-500"> Thu</label>
+                    <label class="flex items-center gap-1 cursor-pointer hover:text-white"><input type="checkbox" value="5" checked onchange="renderReportTable()" class="accent-emerald-500"> Fri</label>
+                    <label class="flex items-center gap-1 cursor-pointer hover:text-white"><input type="checkbox" value="6" checked onchange="renderReportTable()" class="accent-emerald-500"> Sat</label>
+                    <label class="flex items-center gap-1 cursor-pointer hover:text-white"><input type="checkbox" value="7" checked onchange="renderReportTable()" class="accent-emerald-500"> Sun</label>
+                </div>
+                
+                <div class="relative w-full sm:w-96">
+                    <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-400"></i>
+                    <input type="text" id="report-search" oninput="renderReportTable()" placeholder="Search Name, ID or Item..." class="w-full pl-9 pr-3 py-2 bg-slate-900 border border-slate-600 rounded-lg text-white outline-none focus:border-emerald-500 text-sm">
+                </div>
+            </div>
+        </div>
+
+        <div class="bg-slate-800 rounded-2xl border border-slate-700 overflow-hidden h-[600px] flex flex-col">
+            <div class="overflow-y-auto flex-grow">
+                <table class="w-full text-left border-collapse whitespace-nowrap">
+                    <thead class="bg-slate-900/80 sticky top-0 z-10 shadow-sm">
+                        <tr>
+                            <th class="px-3 py-4 text-xs text-slate-400 font-bold uppercase tracking-wider">Order ID</th>
+                            <th class="px-3 py-4 text-xs text-slate-400 font-bold uppercase tracking-wider">Date & Time</th>
+                            <th class="px-3 py-4 text-xs text-slate-400 font-bold uppercase tracking-wider">Customer</th>
+                            <th class="px-3 py-4 text-xs text-slate-400 font-bold uppercase tracking-wider">Order Details</th>
+                            <th class="px-3 py-4 text-xs text-slate-400 font-bold uppercase tracking-wider">Total</th>
+                            <th class="px-3 py-4 text-xs text-slate-400 font-bold uppercase tracking-wider">Status</th>
+                            <th class="px-3 py-4 text-xs text-slate-400 font-bold uppercase tracking-wider">Payment</th>
+                        </tr>
+                    </thead>
+                    <tbody id="reports-table-body"></tbody>
+                </table>
+                <div class="p-4 bg-slate-800/80 border-t border-slate-700" id="reports-pagination"></div>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+</body>
+</html>
